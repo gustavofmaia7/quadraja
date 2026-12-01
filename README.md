@@ -22,7 +22,8 @@ Todos os dados são fictícios e ficam gravados só no navegador de quem abre.
 |---|---|
 | Jogador e organizador | `rafael@quadraja.demo` |
 | Jogadora convidada | `camila@quadraja.demo` |
-| Proprietário | `antonio@quadraja.demo` |
+| Proprietário (quadras 1 a 3) | `antonio@quadraja.demo` |
+| Proprietária (Society Centro) | `lucia@quadraja.demo` |
 | Administradora | `marina@quadraja.demo` |
 
 Cartões de teste: `4111 1111 1111 1111` (aprovado) e `4000 0000 0000 0002` (recusado). Cada aba do navegador tem a sua sessão: dá para abrir duas abas com usuários diferentes.
@@ -54,15 +55,15 @@ Precisam de Node 22 ou mais novo e do Google Chrome. Não instalam nada.
 
 ```
 node testes/e2e.mjs               # percorre as 20 histórias e as 10 regras de negócio na tela
-node testes/conformidade.mjs      # o código tem as classes, atributos e métodos do modelo?
-node testes/rastreabilidade.mjs   # toda história tem código e teste; todo método tem requisito?
+node testes/conformidade.mjs      # o código tem as classes, atributos, métodos e associações do modelo?
+node testes/rastreabilidade.mjs   # toda história tem código e teste; todo método de domínio tem requisito?
 ```
 
 Se o Chrome estiver em outro lugar, informe em `CHROME=/caminho/do/chrome`.
 
 ## Limitações assumidas
 
-- Sem servidor: os dados ficam no navegador, então um convite só abre no navegador em que a partida foi criada.
+- Sem servidor: os dados ficam no navegador, então um convite só abre no navegador em que a partida foi criada, e duas abas que gravem no mesmo milésimo de segundo podem se sobrescrever.
 - O gateway de pagamento é simulado (`GatewaySimulado` realiza a interface `PagamentoGateway`); nada é cobrado.
 - E-mails não são enviados: aparecem em "E-mails simulados".
 - A senha é resumida no navegador só para demonstração; num produto real isso fica no servidor.

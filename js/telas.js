@@ -64,7 +64,7 @@ function cartaoQuadra(q, filtro) {
   const media = q.calcularMediaAvaliacoes();
   return `<article class="card qcard"><img alt="Foto da quadra" src="${imagem(q.fotos[0])}"><div class="b">
     <div class="row sp"><h3>${comSelo(q.nome)}</h3><span class="price num"><span class="muted small">a partir de </span>${reais(Math.min(...livres.map((h) => h.valor)))}</span></div>
-    <div class="muted small">${comSelo(e.nome)} · ${esc(e.bairro)}, ${esc(e.cidade)} · ${esc(q.tipoPiso)} · ${media ? `★ ${media.toFixed(1)} (${q.avaliacoes.length})` : 'sem avaliações'}</div>
+    <div class="muted small">${comSelo(e.nome)} · ${esc(e.bairro)}, ${esc(e.cidade)} · ${esc(q.tipoPiso)} · ${media ? `★ ${notaBR(media)} (${q.avaliacoes.length})` : 'sem avaliações'}</div>
     <div class="slots">${livres.slice(0, 6).map((h) => `<button class="slot" data-act="abrirQuadra" data-q="${q.id}" data-data="${h.data}"><b>${h.horaInicio}</b><span>${reais(h.valor)}</span></button>`).join('')}${livres.length > 6 ? `<span class="muted small" style="align-self:center">+${livres.length - 6} horários</span>` : ''}</div>
     <div><button class="btn primary sm" data-act="abrirQuadra" data-q="${q.id}" data-data="${filtro.data}">Ver detalhes e reservar</button></div></div></article>`;
 }
@@ -91,7 +91,7 @@ V.busca = () => {
     ${campo('f-data', 'Data', entrada('f-data', 'data', f.data, `type="date" min="${hoje()}"`))}
     ${campo('f-hora', 'A partir de', `<select id="f-hora" name="hora">${opcao('', 'Qualquer horário', f.horaMinima)}${[17, 18, 19, 20, 21, 22].map((h) => opcao(`${h}:00`, `${h}:00`, f.horaMinima)).join('')}</select>`)}
     ${campo('f-preco', 'Preço máximo (R$)', entrada('f-preco', 'precoMax', f.precoMaximo, 'type="number" min="0" placeholder="Sem limite"'))}
-    ${campo('f-nota', 'Nota mínima', `<select id="f-nota" name="notaMin">${opcao('', 'Qualquer', f.notaMinima)}${[3, 4, 4.5].map((n) => opcao(n, n, f.notaMinima)).join('')}</select>`)}
+    ${campo('f-nota', 'Nota mínima', `<select id="f-nota" name="notaMin">${opcao('', 'Qualquer', f.notaMinima)}${[3, 4, 4.5].map((n) => opcao(n, notaBR(n), f.notaMinima)).join('')}</select>`)}
     ${campo('f-ord', 'Ordenar por', `<select id="f-ord" name="ordem">${opcao('preco', 'Menor preço', f.ordem)}${opcao('nota', 'Melhor avaliação', f.ordem)}</select>`)}</div>
     <div class="field"><span class="lbl">Comodidades</span><div class="checks">${Comodidade.listar().map((c) => `<label><input type="checkbox" name="comod" value="${c.id}" ${f.comodidadesIds.includes(c.id) ? 'checked' : ''}>${esc(c.nome)}</label>`).join('')}</div></div>
     <div><button class="btn primary">Buscar quadras</button></div></form>
@@ -117,10 +117,11 @@ V.quadra = (u) => {
   const horarios = q.gerarHorarios(data);
   const proxima = horarios.some((h) => h.estaLivre()) ? '' : q.buscarProximaDataLivre(data);
   const mapa = e.latitude === null ? '' : ` · <a href="https://www.google.com/maps/search/?api=1&query=${e.latitude},${e.longitude}" target="_blank" rel="noopener">Ver no mapa</a>`;
-  return `<div><button class="btn sm" data-act="go" data-view="busca">← Voltar à busca</button></div>
+  const deJogador = !u || u instanceof Jogador;
+  return `<div><button class="btn sm" data-act="go" data-view="${telaInicialDe(u)}">${deJogador ? '← Voltar à busca' : '← Voltar ao painel'}</button></div>
   <div class="grid2" style="align-items:start"><div class="gal"><img class="big" alt="Foto da quadra" src="${imagem(aberta)}"><div class="thumbs">${fotos.map((f, i) => `<button class="thumb" data-act="foto" data-i="${i}" aria-label="Ver foto ${i + 1}"><img class="${f === aberta ? 'on' : ''}" alt="" src="${imagem(f)}"></button>`).join('')}</div></div>
   <div class="card"><h1 style="font-size:34px">${comSelo(q.nome)}</h1><div class="muted">${comSelo(e.nome)}<br>${esc(e.logradouro)}, ${esc(e.numero)} · ${esc(e.bairro)} · ${esc(e.cidade)}-${esc(e.uf)}<br>${esc(e.telefone)}${mapa}</div>
-    <div class="row"><span class="chip good">${media ? `★ ${media.toFixed(1)} · ${q.avaliacoes.length} avaliações` : 'Sem avaliações ainda'}</span><span class="chip">${esc(q.tipoPiso)}</span><span class="chip">${esc(q.dimensoes)}</span><span class="chip">até ${q.capacidade} jogadores</span></div>
+    <div class="row"><span class="chip good">${media ? `★ ${notaBR(media)} · ${q.avaliacoes.length} ${q.avaliacoes.length === 1 ? 'avaliação' : 'avaliações'}` : 'Sem avaliações ainda'}</span><span class="chip">${esc(q.tipoPiso)}</span><span class="chip">${esc(q.dimensoes)}</span><span class="chip">até ${q.capacidade} jogadores</span></div>
     <div>${esc(q.descricao)}</div><div class="checks">${q.comodidades.map((c) => `<span class="chip">${esc(c.nome)}</span>`).join('')}</div>
     <div class="notice small"><b>Cancelamento:</b> com ${q.prazoCancelamentoHoras} h ou mais de antecedência, reembolso de 100%. Depois disso, reembolso de 50%.<br><b>Regras:</b> ${esc(q.regras)}</div></div></div>
   <div class="card"><h2>Horários de ${dataBR(data)}</h2><div class="days">${diasDaAgenda(data).map((d) => `<button class="${d === data ? 'on' : ''}" data-act="dia2" data-data="${d}"><small>${DIAS[diaDaSemana(d)]}</small><b>${dataBR(d).slice(0, 5)}</b></button>`).join('')}</div>
@@ -131,13 +132,14 @@ V.quadra = (u) => {
 };
 
 /* ----- conta ----- */
+const TEXTO_TERMOS = 'O QuadraJá liga jogadores e proprietários de quadras. Quem reserva aceita as regras da quadra e a regra de cancelamento mostrada antes do pagamento. Quem cadastra quadras responde pelas informações, pelos preços e pela agenda que publica.';
 const TEXTO_POLITICA = 'O QuadraJá coleta nome, e-mail, telefone e dados de uso apenas para operar reservas, pagamentos e partidas. Nenhum dado de cartão é gravado. Você pode corrigir seus dados no perfil e excluir a conta a qualquer momento. Este é um projeto acadêmico: use somente dados fictícios. Tudo fica gravado apenas no seu navegador.';
 
 // [US01 US02 UC01 UC02 UC03]
 V.auth = () => {
   const aba = S.p.tab || 'login';
-  const contas = [['rafael', 'Rafael · jogador e organizador'], ['camila', 'Camila · convidada'], ['antonio', 'Seu Antônio · proprietário'], ['marina', 'Marina · administradora']];
-  const aceite = `<label class="checks"><span style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" name="aceite" required> <span class="small">Li e aceito os termos de uso e a política de privacidade (LGPD).</span></span></label><details class="small"><summary>Ler a política de privacidade</summary><p>${TEXTO_POLITICA}</p></details>`;
+  const contas = [['rafael', 'Rafael · jogador e organizador'], ['camila', 'Camila · convidada'], ['antonio', 'Seu Antônio · proprietário'], ['lucia', 'Dona Lúcia · proprietária'], ['marina', 'Marina · administradora']];
+  const aceite = `<label class="checks"><span style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" name="aceite" required> <span class="small">Li e aceito os termos de uso e a política de privacidade (LGPD).</span></span></label><details class="small"><summary>Ler os termos de uso e a política de privacidade</summary><p>${TEXTO_TERMOS}</p><p>${TEXTO_POLITICA}</p></details>`;
   const dadosPessoais = (p) => `<div class="fields">${campo(`${p}-n`, 'Nome', entrada(`${p}-n`, 'nome', '', 'required'))}${campo(`${p}-e`, 'E-mail', entrada(`${p}-e`, 'email', '', 'type="email" required'))}${campo(`${p}-t`, 'Telefone', entrada(`${p}-t`, 'telefone', '', 'required placeholder="(34) 99999-0000"'))}${campo(`${p}-s`, 'Senha (mín. 6)', entrada(`${p}-s`, 'senha', '', 'type="password" minlength="6" required autocomplete="new-password"'))}</div>`;
   const titulo = { login: 'Entrar', rec: 'Recuperar senha', jog: 'Criar conta de jogador', prop: 'Cadastrar quadras (proprietário)' }[aba];
   const corpo = {
@@ -194,7 +196,8 @@ V.pagamento = (u) => {
   if (!AutenticacaoService.verificarPermissao(u, r)) return telaNegada();
   const q = r.quadra;
   if (r.status === StatusReserva.EXPIRADA) return `<div class="card"><h2>Pré-reserva expirada</h2><p>O tempo de ${Reserva.MINUTOS_RETENCAO} minutos acabou e o horário foi liberado.</p><div><button class="btn primary" data-act="abrirQuadra" data-q="${q.id}" data-data="${r.data}">Escolher outro horário</button></div></div>`;
-  if (r.status === StatusReserva.CONFIRMADA) return `<div class="card"><h2>Reserva confirmada</h2><div>${comSelo(q.nome)} · ${dataBR(r.data)} das ${r.horaInicio} às ${r.horaFim}</div>${comprovante(r)}<div class="row"><button class="btn primary" data-act="criarPartida" data-r="${r.id}">Criar partida e convidar amigos</button><button class="btn" data-act="go" data-view="minhas">Minhas reservas</button></div></div>`;
+  const paga = { CONFIRMADA: 'Reserva confirmada', REALIZADA: 'Reserva realizada', NAO_COMPARECEU: 'Reserva marcada como ausência' }[r.status];
+  if (paga) return `<div class="card"><h2>${paga}</h2><div>${comSelo(q.nome)} · ${dataBR(r.data)} das ${r.horaInicio} às ${r.horaFim}</div>${comprovante(r)}<div class="row">${r.status === StatusReserva.CONFIRMADA ? `<button class="btn primary" data-act="criarPartida" data-r="${r.id}">${r.partida ? 'Abrir a partida' : 'Criar partida e convidar amigos'}</button>` : ''}<button class="btn" data-act="go" data-view="minhas">Minhas reservas</button></div></div>`;
   if (r.status !== StatusReserva.PRE_RESERVADA) return '<div class="card"><h2>Reserva cancelada</h2><div><button class="btn primary" data-act="go" data-view="busca">Buscar quadras</button></div></div>';
   const pix = r.pagamentos.find((p) => p.status === StatusPagamento.PENDENTE && p.codigoPix);
   const metodo = S.p.metodo || MetodoPagamento.PIX;
@@ -204,7 +207,7 @@ V.pagamento = (u) => {
     <div class="row"><button class="btn primary" id="btnpag">${metodo === MetodoPagamento.PIX ? 'Gerar Pix' : `Pagar ${reais(r.valorTotal)}`}</button><button type="button" class="btn danger" data-act="desistir" data-r="${r.id}">Desistir da reserva</button></div></form>`;
   const cobrancaPix = pix && `<div class="list"><b>Pague com Pix</b><div class="row">${codigoVisual(pix.idTransacaoGateway)}<div class="list" style="flex:1;min-width:220px"><div class="muted small">Pix copia e cola (código de demonstração)</div><div class="code small">${esc(pix.codigoPix)}</div><button class="btn primary" data-act="webhookPix" data-pg="${pix.id}">Simular confirmação do Pix (webhook do gateway)</button><button class="btn" data-act="trocarMetodo">Escolher outra forma de pagamento</button><button class="btn danger" data-act="desistir" data-r="${r.id}">Desistir da reserva</button></div></div></div>`;
   return `<div class="card" style="max-width:720px;margin:auto;width:100%"><h2>Pagamento da reserva</h2>
-    <div class="item"><b>${comSelo(q.nome)}</b><div class="muted">${dataBR(r.data)} · ${r.horaInicio} às ${r.horaFim} · cancelamento gratuito até ${q.prazoCancelamentoHoras} h antes</div><div class="row sp"><span>Valor</span><span class="price num">${reais(r.valorTotal)}</span></div></div>
+    <div class="item"><b>${comSelo(q.nome)}</b><div class="muted">${dataBR(r.data)} · ${r.horaInicio} às ${r.horaFim} · cancelamento gratuito até ${r.prazoCancelamentoHoras} h antes</div><div class="row sp"><span>Valor</span><span class="price num">${reais(r.valorTotal)}</span></div></div>
     <div class="notice warn">Horário reservado para você por mais <b class="num" data-countdown="${r.expiraEm}">--:--</b>. Depois disso ele volta a ficar livre.</div>
     ${S.p.falha ? `<div class="notice bad">${esc(S.p.falha)} Você pode tentar de novo ou usar outra forma de pagamento.</div>` : ''}${cobrancaPix || formulario}</div>`;
 };
@@ -225,7 +228,7 @@ function itemReserva(r) {
   if (r.status === StatusReserva.REALIZADA) acoes = `<button class="btn sm" data-act="avaliando" data-r="${r.id}">${avaliacao ? 'Editar avaliação' : 'Avaliar quadra'}</button>${partida ? abrir('Ver partida') : ''}`;
   if (r.status === StatusReserva.CANCELADA && partida) acoes = abrir('Ver partida');
   let painel = '';
-  if (S.p.cancelando === r.id) painel = `<div class="notice warn">${r.estaNoPrazoGratuito() ? 'Dentro do prazo gratuito: reembolso de 100%' : `Fora do prazo gratuito de ${r.prazoCancelamentoHoras} h: reembolso de 50%`} (${reais(r.calcularReembolso(false))}).<div class="row" style="margin-top:8px"><button class="btn danger sm" data-act="confirmarCancel" data-r="${r.id}">Confirmar cancelamento</button><button class="btn sm" data-act="cancelando" data-r="">Manter reserva</button></div></div>`;
+  if (S.p.cancelando === r.id) painel = `<div class="notice warn">${r.estaNoPrazoGratuito() ? 'Dentro do prazo gratuito: reembolso de 100%' : `Fora do prazo gratuito de ${r.prazoCancelamentoHoras} h: reembolso de 50%`} (${reais(r.calcularReembolso(false))}).<div class="row" style="margin-top:8px"><button class="btn danger sm" data-act="confirmarCancel" data-r="${r.id}" data-v="${r.calcularReembolso(false)}">Confirmar cancelamento</button><button class="btn sm" data-act="cancelando" data-r="">Manter reserva</button></div></div>`;
   if (S.p.avaliando === r.id) painel = `<form class="item" data-form="avaliar" data-r="${r.id}"><div class="fields">${campo('av-n', 'Nota', `<select id="av-n" name="nota">${[5, 4, 3, 2, 1].map((n) => opcao(n, n, avaliacao?.nota)).join('')}</select>`)}<div class="field" style="grid-column:1/-1"><label for="av-c">Comentário</label><textarea id="av-c" name="comentario">${esc(avaliacao?.comentario ?? '')}</textarea></div></div><div class="row"><button class="btn primary sm">Salvar avaliação</button><button type="button" class="btn sm" data-act="avaliando" data-r="">Fechar</button></div></form>`;
   const devolvido = reembolsos.length ? ` · reembolso ${reais(soma(reembolsos.map((x) => x.valor)))}${reembolsos.some((x) => x.status === StatusReembolso.PENDENTE) ? ' (em análise)' : ''}` : '';
   return `<div class="item"><div class="row sp"><b>${comSelo(q.nome)}</b>${selo('reserva', r.status)}</div><div class="muted small">${dataBR(r.data)} · ${r.horaInicio} às ${r.horaFim} · ${reais(r.valorTotal)}${devolvido}${avaliacao ? ` · sua nota: ${avaliacao.nota}★` : ''}</div>${r.pagamentoAprovado ? `<details class="small"><summary>Comprovante</summary>${comprovante(r)}</details>` : ''}<div class="row">${acoes}</div>${painel}</div>`;
@@ -241,7 +244,7 @@ V.minhas = (u) => {
   return `<h1>Minhas reservas</h1>
   ${pendentes.length ? `<div class="card"><h2>Convites para você</h2>${pendentes.map((c) => `<div class="item"><div class="row sp"><b>${esc(c.partida.nome)}</b>${selo('convite', c.status)}</div><div class="muted small">${linha(c)} · organizador: ${esc(c.partida.organizador.nome)}</div><div><button class="btn primary sm" data-act="go" data-view="convite" ${param({ codigo: c.partida.codigoConvite })}>Responder convite</button></div></div>`).join('')}</div>` : ''}
   <div class="card"><h2>Histórico de reservas</h2>${reservas.length ? `<div class="list">${reservas.map(itemReserva).join('')}</div>` : '<div class="empty">Você ainda não tem reservas. <button class="btn primary sm" data-act="go" data-view="busca">Buscar quadras</button></div>'}</div>
-  ${partidas.length ? `<div class="card"><h2>Partidas em que você joga</h2><div class="list">${partidas.map((c) => `<div class="item"><div class="row sp"><b>${esc(c.partida.nome)}</b>${selo('convite', c.status)}</div><div class="muted small">${linha(c)}</div><div><button class="btn sm" data-act="go" data-view="partida" ${param({ id: c.partidaId })}>Abrir partida</button></div></div>`).join('')}</div></div>` : ''}`;
+  ${partidas.length ? `<div class="card"><h2>Partidas em que você joga</h2><div class="list">${partidas.map((c) => `<div class="item"><div class="row sp"><b>${esc(c.partida.nome)}</b>${c.partida.reserva.status === StatusReserva.CONFIRMADA ? selo('convite', c.status) : selo('reserva', c.partida.reserva.status)}</div><div class="muted small">${linha(c)}</div><div><button class="btn sm" data-act="go" data-view="partida" ${param({ id: c.partidaId })}>Abrir partida</button></div></div>`).join('')}</div></div>` : ''}`;
 };
 
 /* ----- partidas ----- */
@@ -270,9 +273,10 @@ V.convite = (u) => {
 // [US14 UC15 RN7]
 V.novaPartida = (u) => {
   const r = Repositorio.consultar('reservas', S.p.r);
-  const tamanhos = [5, 6, 7].filter((n) => r && n * 2 <= r.quadra.capacidade);
+  const maior = r ? Math.floor(r.quadra.capacidade / 2) : 0;
+  const tamanhos = maior >= 5 ? [5, 6, 7].filter((n) => n <= maior) : [maior].filter(Boolean); // quadra pequena: o maior time que cabe
   if (!AutenticacaoService.verificarPermissao(u, r) || r.status !== StatusReserva.CONFIRMADA) return '<div class="card"><h2>A partida exige uma reserva confirmada</h2><p class="muted">Pague a reserva para criar a partida.</p></div>';
-  return `<form class="card" style="max-width:640px;margin:auto;width:100%" data-form="partida" data-r="${r.id}"><h2>Criar partida</h2><div class="muted">${comSelo(r.quadra.nome)} · ${dataBR(r.data)} das ${r.horaInicio} às ${r.horaFim}</div><div class="fields">${campo('pn', 'Nome da partida', entrada('pn', 'nome', '', 'required placeholder="Pelada dos amigos"'))}${campo('pj', 'Jogadores por time', `<select id="pj" name="porTime">${tamanhos.map((n) => opcao(n, n, 5)).join('')}</select>`)}</div>${campo('po', 'Observações', '<textarea id="po" name="obs"></textarea>')}<div class="row"><button class="btn primary">Criar partida</button><button type="button" class="btn" data-act="go" data-view="minhas">Cancelar</button></div></form>`;
+  return `<form class="card" style="max-width:640px;margin:auto;width:100%" data-form="partida" data-r="${r.id}"><h2>Criar partida</h2><div class="muted">${comSelo(r.quadra.nome)} · ${dataBR(r.data)} das ${r.horaInicio} às ${r.horaFim}</div><div class="fields">${campo('pn', 'Nome da partida', entrada('pn', 'nome', '', 'required placeholder="Pelada dos amigos"'))}${campo('pj', 'Jogadores por time', `<select id="pj" name="porTime">${tamanhos.map((n) => opcao(n, n, Math.min(5, maior))).join('')}</select>`)}</div>${campo('po', 'Observações', '<textarea id="po" name="obs"></textarea>')}<div class="row"><button class="btn primary">Criar partida</button><button type="button" class="btn" data-act="go" data-view="minhas">Cancelar</button></div></form>`;
 };
 
 // [US14 US15 US17 UC15 UC16 UC18]
@@ -297,7 +301,7 @@ V.partida = (u) => {
   const doisTimes = podeVerTimes && `<div class="grid2">${times.map((t) => `<div class="team"><div class="row sp"><h3>${esc(t.nome)}</h3><span class="chip good num">nível total ${t.calcularNivelTotal()}</span></div><ul>${t.escalacoes.map((e) => `<li><span>${esc(e.jogador.nome)}</span><span class="muted small">nível ${e.nivel} · ${esc(e.posicao)}</span></li>`).join('')}</ul></div>`).join('')}</div>
     <div class="notice">Diferença de equilíbrio: <b class="num">${Math.abs(times[0].nivelTotal - times[1].nivelTotal)}</b> ponto(s). ${pa.sorteioConfirmado ? '<b>Resultado confirmado e enviado aos participantes.</b>' : ''}</div>
     ${organiza && pa.precisaSortearDeNovo() ? '<div class="notice warn">A lista de confirmados mudou depois do sorteio. Sorteie novamente.</div>' : ''}
-    ${organiza && !pa.sorteioConfirmado ? `<div><button class="btn primary" data-act="confirmarSorteio" data-p="${pa.id}">Confirmar resultado e avisar jogadores</button></div>` : ''}`;
+    ${organiza && aberta && !pa.sorteioConfirmado && !pa.precisaSortearDeNovo() ? `<div><button class="btn primary" data-act="confirmarSorteio" data-p="${pa.id}">Confirmar resultado e avisar jogadores</button></div>` : ''}`;
   return `<div><button class="btn sm" data-act="go" data-view="minhas">← Minhas reservas</button></div>
   <div class="card"><div class="row sp"><h1 style="font-size:34px">${esc(pa.nome)}</h1><span class="chip good">${confirmados.length}/${pa.calcularCapacidade()} confirmados</span></div><div class="muted">${comSelo(r.quadra.nome)} · ${dataBR(r.data)} das ${r.horaInicio} às ${r.horaFim} · ${pa.jogadoresPorTime} por time<br>Organizador: ${esc(pa.organizador.nome)}</div>${pa.observacoes ? `<div>${esc(pa.observacoes)}</div>` : ''}${aberta ? '' : '<div class="notice warn">Esta partida já aconteceu ou foi cancelada.</div>'}${sair}</div>
   ${organiza && aberta ? convidar : ''}
@@ -384,7 +388,7 @@ V.quadraEdit = (u) => {
     <form class="list" data-form="func">${dias}<div class="fields">${hora('fu-i', 'ini', 'Abre', '17:00')}${hora('fu-f', 'fim', 'Fecha', '23:00')}</div><div><button class="btn">Adicionar funcionamento</button></div></form></div>
   <div class="card"><h2>Períodos de locação e preços</h2><form class="row" data-form="duracao">${campo('du', 'Duração de cada período', `<select id="du" name="dur">${opcao(60, '60 minutos', q.duracaoPeriodoMin)}${opcao(90, '90 minutos', q.duracaoPeriodoMin)}</select>`)}<button class="btn" style="align-self:end">Salvar duração</button></form>
     ${q.faixas.length ? `<div class="tw"><table><thead><tr><th>Dias</th><th>Horário</th><th>Valor por hora</th><th></th></tr></thead><tbody>${q.faixas.map((f) => `<tr><td>${f.diasSemana.map((d) => DIAS[d]).join(', ')}</td><td>${f.horaInicio}–${f.horaFim}</td><td class="num">${reais(f.valorHora)}</td><td><button class="btn sm danger" data-act="rmFaixa" data-id="${f.id}">Remover</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="muted">Nenhuma faixa de preço.</div>'}
-    <form class="list" data-form="faixa">${dias}<div class="fields">${hora('fx-i', 'ini', 'De', '19:00')}${hora('fx-f', 'fim', 'Até', '23:00')}${campo('fx-v', 'Valor por hora (R$)', entrada('fx-v', 'valor', '', 'type="number" step="0.01" required'))}</div><div><button class="btn">Adicionar faixa de preço</button></div><div class="muted small">Alterar preços vale só para novas reservas. Se duas faixas se cruzam, vale a mais recente.</div></form></div>
+    <form class="list" data-form="faixa">${dias}<div class="fields">${hora('fx-i', 'ini', 'De', '17:00')}${hora('fx-f', 'fim', 'Até', '23:00')}${campo('fx-v', 'Valor por hora (R$)', entrada('fx-v', 'valor', '', 'type="number" step="0.01" required'))}</div><div><button class="btn">Adicionar faixa de preço</button></div><div class="muted small">Alterar preços vale só para novas reservas. Se duas faixas se cruzam, vale a mais recente.</div></form></div>
   <div class="card"><h2>Horários bloqueados</h2>${q.bloqueios.length ? `<div class="list">${q.bloqueios.map((b) => `<div class="item row sp"><span>${dataBR(b.data)} · ${b.horaInicio}–${b.horaFim} · ${esc(b.motivo || 'sem motivo')}</span><button class="btn sm danger" data-act="rmBloq" data-id="${b.id}">Remover</button></div>`).join('')}</div>` : '<div class="muted">Nenhum bloqueio.</div>'}
     <form class="fields" data-form="bloq">${campo('b-d', 'Data', entrada('b-d', 'data', '', `type="date" min="${hoje()}" required`))}${hora('b-i', 'ini', 'Das')}${hora('b-f', 'fim', 'Às')}${campo('b-m', 'Motivo', entrada('b-m', 'motivo', '', 'placeholder="Manutenção, evento…"'))}<div class="field"><span class="lbl">&nbsp;</span><button class="btn">Bloquear horário</button></div></form></div>
   <div class="card"><h2>Publicação</h2>${faltas.length ? `<div class="notice warn"><b>Falta para publicar:</b> ${faltas.join(', ')}.</div>` : '<div class="notice">Cadastro completo.</div>'}<div class="row">${[StatusQuadra.RASCUNHO, StatusQuadra.RECUSADA].includes(q.status) ? `<button class="btn primary" data-act="solicitar" data-q="${q.id}" ${faltas.length ? 'disabled' : ''}>Solicitar publicação</button>` : ''}${q.status === StatusQuadra.EM_VALIDACAO ? '<span class="muted">Aguardando validação do administrador.</span>' : ''}${q.status === StatusQuadra.PUBLICADA ? `<button class="btn danger" data-act="inativar" data-q="${q.id}">Inativar quadra</button>` : ''}${q.status === StatusQuadra.INATIVA ? `<button class="btn primary" data-act="reativar" data-q="${q.id}">Reativar quadra</button>` : ''}</div></div>`;
@@ -410,7 +414,7 @@ V.admin = (u) => {
 };
 
 /* ----- conta e privacidade ----- */
-// [US06 US08 US12 US13 US15 US16 US17]
+// [US05 US06 US08 US11 US12 US13 US15 US16 US17 US18]
 V.avisos = (u) => {
   if (!u) return telaNegada();
   const lista = NotificacaoService.listar(u);
@@ -421,11 +425,13 @@ V.avisos = (u) => {
 V.perfil = (u) => {
   if (!u) return telaNegada();
   const pe = u instanceof Jogador ? u.perfilEsportivo : null;
+  const aoExcluir = u instanceof Proprietario ? 'Suas quadras saem da busca (cancele antes as reservas futuras)' : 'Reservas futuras serão canceladas (com o reembolso da regra de cancelamento)';
+  const excluir = S.p.del ? `<div class="notice bad">Tem certeza? ${aoExcluir} e a conta não poderá ser recuperada.<div class="row" style="margin-top:8px"><button class="btn danger" data-act="excluirConta">Sim, excluir minha conta</button><button class="btn" data-act="delAsk" data-v="">Cancelar</button></div></div>` : '<div><button class="btn danger" data-act="delAsk" data-v="1">Excluir minha conta</button></div>';
   const esportivo = pe ? `${campo('pf-v', 'Nível (1 a 5)', `<select id="pf-v" name="nivel">${[1, 2, 3, 4, 5].map((n) => opcao(n, n, pe.nivel)).join('')}</select>`)}${campo('pf-p', 'Posição preferida', `<select id="pf-p" name="posicao">${Object.values(Posicao).map((x) => opcao(x, x, pe.posicaoPreferida)).join('')}</select>`)}` : '';
   return `<h1>Meu perfil</h1><form class="card" data-form="perfil"><div class="fields">${campo('pf-n', 'Nome', entrada('pf-n', 'nome', u.nome, 'required'))}${campo('pf-t', 'Telefone', entrada('pf-t', 'telefone', u.telefone, 'required'))}${campo('pf-e', `E-mail (${u.emailConfirmado ? 'confirmado' : 'confirmação pendente'})`, `<input id="pf-e" value="${esc(u.email)}" disabled>`)}${esportivo}</div><div><button class="btn primary">Salvar</button></div></form>
-  <div class="card"><h2>Privacidade e dados (LGPD)</h2><div class="muted">Você pode ler a <button type="button" class="link" data-act="go" data-view="politica">política de privacidade</button> e excluir sua conta a qualquer momento. Seus dados pessoais são anonimizados; registros financeiros ficam sem identificação.</div>
-  ${S.p.del ? '<div class="notice bad">Tem certeza? Reservas futuras serão canceladas (com o reembolso da regra de cancelamento) e a conta não poderá ser recuperada.<div class="row" style="margin-top:8px"><button class="btn danger" data-act="excluirConta">Sim, excluir minha conta</button><button class="btn" data-act="delAsk" data-v="">Cancelar</button></div></div>' : '<div><button class="btn danger" data-act="delAsk" data-v="1">Excluir minha conta</button></div>'}</div>`;
+  <div class="card"><h2>Privacidade e dados (LGPD)</h2><div class="muted">Você pode ler os <button type="button" class="link" data-act="go" data-view="politica">termos de uso e a política de privacidade</button>${u instanceof Administrador ? '. A conta do administrador não é excluída por esta tela.' : ' e excluir sua conta a qualquer momento. Seus dados pessoais são anonimizados; registros financeiros ficam sem identificação.'}</div>
+  ${u instanceof Administrador ? '' : excluir}</div>`;
 };
 
 // [LGPD]
-V.politica = (u) => `<div class="card" style="max-width:720px;margin:auto"><h2>Política de privacidade (resumo)</h2><p>${TEXTO_POLITICA}</p><div><button class="btn" data-act="go" data-view="${telaInicialDe(u)}">Voltar</button></div></div>`;
+V.politica = (u) => `<div class="card" style="max-width:720px;margin:auto"><h2>Termos de uso e política de privacidade (resumo)</h2><p>${TEXTO_TERMOS}</p><p>${TEXTO_POLITICA}</p><div><button class="btn" data-act="go" data-view="${telaInicialDe(u)}">Voltar</button></div></div>`;

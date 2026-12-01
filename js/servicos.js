@@ -32,11 +32,11 @@ class AutenticacaoService {
     const usuario = Usuario.buscarPorEmail(email);
     if (!usuario) return;
     usuario.tokenRedefinicao = novoId('rs');
-    NotificacaoService.enviarEmail(usuario.email, 'Redefinição de senha do QuadraJá', `Olá, ${usuario.nome}! Use o link para criar uma nova senha.`, { rotulo: 'Criar nova senha', acao: 'abrirRedefinicao', alvo: usuario.tokenRedefinicao });
+    NotificacaoService.enviarEmail(usuario.email, 'Redefinição de senha do QuadraJá', `Olá, ${usuario.nome}! Use o link para criar uma nova senha.`, new LinkEmail({ rotulo: 'Criar nova senha', acao: 'abrirRedefinicao', alvo: usuario.tokenRedefinicao }));
     Repositorio.salvar();
   }
 
-  // [US07 US08 UC08 UC09 RN4]
+  // [US03 US05 US07 US08 US11 US12 UC04 UC06 UC08 UC09 UC12 UC13 RN4]
   static verificarPermissao(usuario, recurso) {
     if (!usuario) return false;
     if (recurso instanceof Quadra) return recurso.estabelecimento.proprietarioId === usuario.id;
@@ -105,7 +105,7 @@ class FiltroReserva {
 
 class ReservaService {
   /* Retém o horário por 10 minutos; recusa se outro jogador chegou antes. */
-  // [US11 UC12 RN2 RN3]
+  // [US11 UC12 RN2 RN3 RN5]
   static segurarHorario(horario, jogador) {
     exigir(jogador instanceof Jogador, 'Somente jogadores reservam horários.');
     ReservaService.liberarHorariosExpirados();
@@ -160,7 +160,7 @@ class PagamentoGateway {
   // [US12 UC13]
   async criarCobranca(pagamento, cartao) { throw new TypeError('criarCobranca() deve ser implementado.'); }
 
-  // [US13 UC14]
+  // [US08 US13 UC09 UC14]
   async estornar(reembolso) { throw new TypeError('estornar() deve ser implementado.'); }
 }
 
@@ -184,14 +184,14 @@ class GatewaySimulado extends PagamentoGateway {
     return new RespostaGateway({ id, status: StatusPagamento.APROVADO, finalCartao: cartao.numero.slice(-4) });
   }
 
-  // [US13 UC14]
+  // [US08 US13 UC09 UC14]
   async estornar(reembolso) {
     await espera(300);
     this.exigirNoAr();
     return new RespostaGateway({ id: `RF-${reembolso.pagamento.idTransacaoGateway}`, status: StatusReembolso.CONCLUIDO });
   }
 
-  // [US12 US13 UC13 UC14]
+  // [US08 US12 US13 UC09 UC13 UC14]
   exigirNoAr() {
     if (Repositorio.dados.gatewayForaDoAr) throw new ErroDeGateway('O gateway de pagamento está fora do ar. Seu horário continua retido até o fim do prazo.');
   }
@@ -202,7 +202,7 @@ class SorteioService {
   /* Divide os confirmados em dois times de força parecida:
      1) ordena por nível (empates embaralhados); com número ímpar, guarda o último de linha;
      2) separa os goleiros; 3) põe cada jogador no time menor ou, no empate, no mais fraco;
-     4) troca pares enquanto a diferença diminuir; 5) o excedente vai para o time de menor nível total. */
+     4) o jogador a mais entra no time de menor nível total; 5) troca pares enquanto a diferença diminuir. */
   // [US17 UC18]
   static sortear(confirmados) {
     const ordem = embaralhar(confirmados).sort((x, y) => y.nivel - x.nivel);
@@ -216,8 +216,8 @@ class SorteioService {
       const vaiParaA = a.escalacoes.length < b.escalacoes.length || (empate && a.calcularNivelTotal() <= b.calcularNivelTotal());
       (vaiParaA ? a : b).adicionarJogador(e);
     });
-    while (SorteioService.trocarPar(a, b));
     if (excedente) (a.calcularNivelTotal() <= b.calcularNivelTotal() ? a : b).adicionarJogador(excedente);
+    while (SorteioService.trocarPar(a, b));
     return [a, b];
   }
 
@@ -245,7 +245,7 @@ class NotificacaoService {
     if (usuario && usuario.status === StatusUsuario.ATIVO) new Notificacao({ usuarioId: usuario.id, mensagem }).registrar();
   }
 
-  // [US01 US15 UC01 UC02 UC16]
+  // [US01 US02 US15 UC01 UC02 UC03 UC16]
   static enviarEmail(destinatario, assunto, texto, link) {
     new EmailSimulado({ destinatario, assunto, texto, link }).registrar();
   }

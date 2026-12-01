@@ -27,12 +27,13 @@ const A = {
   // [US16 UC17]
   irAuth(d) { S.volta = { view: 'convite', p: S.p }; go('auth', { tab: d.t }); },
   // [demonstração]
-  entrarDemo(d) { const u = Usuario.buscarPorEmail(d.e); exigir(u, 'Esta conta de teste foi excluída. Use "Restaurar dados".'); AutenticacaoService.abrirSessao(u); depoisDeEntrar(); },
+  entrarDemo(d) { const u = Usuario.buscarPorEmail(d.e); exigir(u, 'Esta conta de teste foi excluída. Use "Restaurar dados".'); exigir(u.bloqueadoAte <= agora(), 'Conta bloqueada temporariamente por tentativas inválidas.'); AutenticacaoService.abrirSessao(u); depoisDeEntrar(); },
   // [demonstração]
   clock(d) {
     Repositorio.dados.relogio = Number(d.h) ? Repositorio.dados.relogio + Number(d.h) * 3600000 : 0;
-    const limite = agora() + Reserva.MINUTOS_RETENCAO * 60000;
-    Repositorio.listar('reservas', (r) => r.status === StatusReserva.PRE_RESERVADA && r.expiraEm > limite).forEach((r) => { r.expiraEm = limite; });
+    const limite = (minutos) => agora() + minutos * 60000;
+    Repositorio.listar('reservas', (r) => r.status === StatusReserva.PRE_RESERVADA).forEach((r) => { r.expiraEm = Math.min(r.expiraEm, limite(Reserva.MINUTOS_RETENCAO)); });
+    Repositorio.listar('usuarios').forEach((u) => { u.bloqueadoAte = Math.min(u.bloqueadoAte, limite(Usuario.MINUTOS_BLOQUEIO)); });
     Repositorio.salvar();
     render();
   },
@@ -42,15 +43,15 @@ const A = {
   reset() {
     if (!S.confirmarReset) {
       S.confirmarReset = true;
-      setTimeout(() => { S.confirmarReset = false; }, 5000);
+      setTimeout(() => { S.confirmarReset = false; const botao = $('[data-act="reset"]'); if (botao) botao.textContent = 'Restaurar dados'; }, 5000);
       render();
       return avisar('Isto apaga o que você fez. Clique de novo para restaurar os dados de exemplo.');
     }
     carregarExemplo();
     Repositorio.salvar();
     Repositorio.sessao = null;
-    Object.assign(S, { view: 'busca', p: {}, volta: null, filtro: null, confirmarReset: false });
-    render();
+    Object.assign(S, { volta: null, filtro: null, confirmarReset: false });
+    go('busca');
     return avisar('Dados de exemplo restaurados.');
   },
   // [US01 UC01]
@@ -89,7 +90,15 @@ const A = {
     } catch (erro) { render(); throw erro; }
   },
   // [US11 UC12]
-  desistir(d) { const r = doId.reserva(d.r); exigir(AutenticacaoService.verificarPermissao(exigirPerfil('JOGADOR'), r), 'Esta reserva é de outro jogador.'); r.cancelar(); go('minhas'); avisar('Reserva cancelada. O horário foi liberado.'); },
+  desistir(d) {
+    const r = doId.reserva(d.r);
+    exigir(AutenticacaoService.verificarPermissao(exigirPerfil('JOGADOR'), r), 'Esta reserva é de outro jogador.');
+    render(); // a reserva pode ter sido paga ou cancelada em outra aba
+    exigir(r.status === StatusReserva.PRE_RESERVADA, 'Esta reserva não está mais aguardando pagamento. Confira em Minhas reservas.');
+    r.cancelar();
+    go('minhas');
+    avisar('Reserva cancelada. O horário foi liberado.');
+  },
 
   /* ----- pagamento ----- */
   // [US12 UC13]
@@ -103,12 +112,14 @@ const A = {
     render();
   },
   // [US12 UC13 RN3 RN8]
-  webhookPix(d) { try { Repositorio.consultar('pagamentos', d.pg).confirmar(); avisar('Pix confirmado pelo gateway. Reserva confirmada!'); } finally { render(); } },
+  webhookPix(d) { try { gateway.exigirNoAr(); Repositorio.consultar('pagamentos', d.pg).confirmar(); avisar('Pix confirmado pelo gateway. Reserva confirmada!'); } finally { render(); } },
   // [US13 UC14]
   cancelando(d) { S.p = { ...S.p, cancelando: d.r, avaliando: '' }; render(); },
   // [US13 UC14 RN6]
   async confirmarCancel(d) {
-    const reembolso = await exigirPerfil('JOGADOR').cancelarReserva(doId.reserva(d.r));
+    const r = doId.reserva(d.r);
+    if (r.calcularReembolso(false) !== Number(d.v)) { render(); exigir(false, 'O prazo gratuito acabou enquanto esta tela estava aberta. Confira o novo valor e confirme de novo.'); }
+    const reembolso = await exigirPerfil('JOGADOR').cancelarReserva(r);
     S.p = {};
     render();
     if (!reembolso) return avisar('Reserva cancelada.');
@@ -134,7 +145,7 @@ const A = {
     exigir(partida.organizadorId === exigirPerfil('JOGADOR').id, 'Só o organizador sorteia os times.');
     const times = partida.sortearTimes();
     render();
-    if (soma(times.map((t) => t.escalacoes.length)) % 2) avisar('Número ímpar de jogadores: o jogador a mais foi para o time de menor nível total.');
+    if (soma(times.map((t) => t.escalacoes.length)) % 2) avisar('Número ímpar de jogadores: o jogador a mais entrou no time de menor nível total.');
   },
   // [US17 UC18]
   confirmarSorteio(d) { const partida = doId.partida(d.p); exigir(partida.organizadorId === exigirPerfil('JOGADOR').id, 'Só o organizador confirma o sorteio.'); partida.confirmarSorteio(); render(); avisar('Resultado confirmado e jogadores avisados.'); },
@@ -202,7 +213,7 @@ const F = {
   novaSenha(fd) { const u = Repositorio.listar('usuarios', (x) => S.p.token && x.tokenRedefinicao === S.p.token)[0]; exigir(u, 'Este link não vale mais.'); u.redefinirSenha(fd.get('senha')); go('auth', { tab: 'login' }); avisar('Senha alterada. Entre com a nova senha.'); },
   // [US01 UC02]
   regJog(fd) {
-    const jogador = new Jogador({ nome: fd.get('nome'), email: fd.get('email'), telefone: fd.get('telefone'), senha: fd.get('senha') });
+    const jogador = new Jogador({ nome: fd.get('nome'), email: fd.get('email'), telefone: fd.get('telefone'), senha: fd.get('senha'), termosAceitosEm: fd.get('aceite') ? agora() : 0 });
     cadastrarOuRecuperar(() => {
       jogador.cadastrar();
       AutenticacaoService.abrirSessao(jogador);
@@ -212,7 +223,7 @@ const F = {
   },
   // [US02 UC03]
   regProp(fd) {
-    const proprietario = new Proprietario({ nome: fd.get('nome'), email: fd.get('email'), telefone: fd.get('telefone'), senha: fd.get('senha') });
+    const proprietario = new Proprietario({ nome: fd.get('nome'), email: fd.get('email'), telefone: fd.get('telefone'), senha: fd.get('senha'), termosAceitosEm: fd.get('aceite') ? agora() : 0 });
     const estabelecimento = new Estabelecimento({ nome: fd.get('enome'), documento: fd.get('doc'), telefone: fd.get('etel'), logradouro: fd.get('logradouro'), numero: fd.get('numero'), bairro: fd.get('bairro'), cidade: fd.get('cidade'), uf: fd.get('uf'), cep: fd.get('cep') });
     estabelecimento.validarCadastro();
     cadastrarOuRecuperar(() => {
@@ -226,9 +237,10 @@ const F = {
   // [US12 UC13 RN3]
   async pagar(fd) {
     const reserva = doId.reserva(S.p.id);
+    exigir(AutenticacaoService.verificarPermissao(exigirPerfil('JOGADOR'), reserva), 'Esta reserva é de outro jogador.');
     const metodo = fd.get('metodo');
     const botao = $('#btnpag');
-    botao.disabled = true;
+    botao.setAttribute('aria-disabled', 'true'); // continua com o foco do teclado
     botao.textContent = 'Processando…';
     const pagamento = new Pagamento({ reservaId: reserva.id, metodo, valor: reserva.valorTotal });
     const naTela = S.p;
@@ -242,7 +254,7 @@ const F = {
       if (!(erro instanceof ErroDeNegocio)) throw erro;
       if (S.p === naTela) S.p = { id: reserva.id, metodo, falha: erro.message };
       avisar(erro.message);
-    } finally { render(); }
+    } finally { if (!Pagamento.emAndamento.has(reserva.id)) render(); }
   },
   // [US19 UC19]
   avaliar(fd, f) { exigirPerfil('JOGADOR').avaliar(doId.reserva(f.dataset.r), Number(fd.get('nota')), fd.get('comentario')); S.p = {}; render(); avisar('Avaliação salva. A média da quadra foi atualizada.'); },
@@ -293,7 +305,7 @@ const F = {
     render();
     avisar(reembolso?.status === StatusReembolso.PENDENTE ? 'Reserva cancelada. O gateway falhou: o reembolso ficou registrado para análise.' : 'Reserva cancelada e reembolso de 100% solicitado.');
   },
-  // [US03 US07 UC04 UC08 RN4 RN5]
+  // [US03 US07 UC04 UC08 RN4]
   quadraDados(fd, f) {
     const dados = { nome: fd.get('nome'), tipoPiso: fd.get('tipoPiso'), dimensoes: fd.get('dimensoes'), capacidade: fd.get('capacidade'), descricao: fd.get('descricao'), regras: fd.get('regras'), prazoCancelamentoHoras: fd.get('prazo'), comodidadesIds: fd.getAll('comod') };
     if (f.dataset.id === 'new') {

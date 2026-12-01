@@ -7,6 +7,7 @@ class Usuario {
 
   constructor(d) {
     if (new.target === Usuario) throw new TypeError('Usuario é uma classe abstrata.');
+    exigir(d.senha === undefined || d.senha.length >= 6, 'A senha precisa de pelo menos 6 caracteres.');
     this.id = d.id ?? novoId('u');
     this.nome = (d.nome ?? '').trim();
     this.email = (d.email ?? '').trim();
@@ -15,10 +16,15 @@ class Usuario {
     this.perfil = d.perfil;
     this.status = d.status ?? StatusUsuario.ATIVO;
     this.emailConfirmado = d.emailConfirmado ?? false;
+    this.termosAceitosEm = d.termosAceitosEm ?? 0;
     this.tentativasFalhas = d.tentativasFalhas ?? 0;
     this.bloqueadoAte = d.bloqueadoAte ?? 0;
     this.tokenRedefinicao = d.tokenRedefinicao ?? '';
     this.criadoEm = d.criadoEm ?? agora();
+  }
+
+  get notificacoes() {
+    return NotificacaoService.listar(this);
   }
 
   // [US01 US02 UC01]
@@ -43,12 +49,13 @@ class Usuario {
     exigir(this.nome, 'Preencha o nome.');
     exigir(telefoneValido(this.telefone), 'Informe um telefone com DDD.');
     exigir(emailValido(this.email), 'Informe um e-mail válido.');
+    exigir(this.termosAceitosEm, 'Aceite os termos de uso e a política de privacidade.');
     exigir(!Usuario.buscarPorEmail(this.email), 'Este e-mail já tem cadastro. Entre ou recupere a senha.', 'EMAIL_REPETIDO');
   }
 
-  // [US01 UC02]
+  // [US01 US02 UC02 UC03]
   solicitarConfirmacaoDeEmail() {
-    NotificacaoService.enviarEmail(this.email, 'Confirme seu e-mail no QuadraJá', `Olá, ${this.nome}! Confirme seu e-mail para receber os avisos das suas reservas.`, { rotulo: 'Confirmar meu e-mail', acao: 'confirmarEmail', alvo: this.id });
+    NotificacaoService.enviarEmail(this.email, 'Confirme seu e-mail no QuadraJá', `Olá, ${this.nome}! Confirme seu e-mail para receber os avisos das suas reservas.`, new LinkEmail({ rotulo: 'Confirmar meu e-mail', acao: 'confirmarEmail', alvo: this.id }));
   }
 
   // [US01 UC02]
@@ -65,6 +72,7 @@ class Usuario {
       return false;
     }
     this.tentativasFalhas = 0;
+    Repositorio.salvar();
     return true;
   }
 
@@ -102,8 +110,11 @@ class Usuario {
   /* Privacidade (LGPD): os dados pessoais são apagados; os registros financeiros ficam sem identificação. */
   // [LGPD]
   async encerrarConta() {
-    Repositorio.listar('notificacoes', (n) => n.usuarioId === this.id).forEach((n) => Repositorio.excluir('notificacoes', n.id));
-    Repositorio.listar('emails', (m) => m.destinatario === this.email).forEach((m) => Repositorio.excluir('emails', m.id));
+    this.notificacoes.forEach((n) => Repositorio.excluir('notificacoes', n.id));
+    Repositorio.listar('emails', (m) => mesmoContato(m.destinatario, this.email)).forEach((m) => Repositorio.excluir('emails', m.id));
+    const citacao = new RegExp(`^${this.nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (?=confirmou|entrou na lista|não vai participar|convidou)`);
+    Repositorio.listar('notificacoes').forEach((n) => { n.mensagem = n.mensagem.replace(citacao, 'Usuário excluído '); });
+    Repositorio.listar('emails').forEach((m) => { m.texto = m.texto.replace(citacao, 'Usuário excluído '); });
     Object.assign(this, { nome: 'Usuário excluído', email: '', telefone: '', senhaHash: '', tokenRedefinicao: '', status: StatusUsuario.EXCLUIDO });
     Repositorio.salvar();
   }
@@ -127,10 +138,10 @@ class Jogador extends Usuario {
     this.solicitarConfirmacaoDeEmail();
   }
 
-  /* Convites enviados para este e-mail antes do cadastro passam a ser do jogador. */
+  /* Convites enviados para este e-mail ou telefone antes do cadastro passam a ser do jogador. */
   // [US15 US16 UC02 UC17]
   vincularConvites() {
-    Repositorio.listar('convites', (c) => !c.convidadoId && c.contato.toLowerCase() === this.email.toLowerCase()).forEach((c) => { c.convidadoId = this.id; });
+    Repositorio.listar('convites', (c) => !c.convidadoId && (mesmoContato(c.contato, this.email) || mesmoContato(c.contato, this.telefone))).forEach((c) => { c.convidadoId = this.id; });
     Repositorio.salvar();
   }
 
@@ -191,14 +202,16 @@ class Jogador extends Usuario {
 
   // [LGPD RN6]
   async encerrarConta() {
+    const estornos = []; // tudo muda de uma vez; só a resposta do gateway é esperada no fim
     for (const r of Repositorio.listar('reservas', (x) => x.jogadorId === this.id)) {
       if (r.status === StatusReserva.PRE_RESERVADA) r.cancelar();
-      else if (r.status === StatusReserva.CONFIRMADA && r.inicio > agora()) await this.cancelarReserva(r);
+      else if (r.status === StatusReserva.CONFIRMADA && r.inicio > agora()) estornos.push(this.cancelarReserva(r));
     }
     for (const c of this.consultarPartidas()) if (c.partida.estaAberta()) c.recusar(this);
+    Repositorio.listar('convites', (c) => c.convidadoId === this.id && c.status === StatusConvite.PENDENTE).forEach((c) => c.excluir());
     Repositorio.listar('convites', (c) => c.convidadoId === this.id).forEach((c) => { c.contato = ''; });
     if (this.perfilEsportivo) Repositorio.excluir('perfis', this.perfilEsportivo.id);
-    await super.encerrarConta();
+    await Promise.all([super.encerrarConta(), ...estornos]);
   }
 }
 

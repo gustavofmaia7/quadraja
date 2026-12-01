@@ -3,7 +3,7 @@
 function carregarExemplo() {
   Repositorio.esvaziar();
   const dominio = '@quadraja.demo';
-  const base = { telefone: '(34) 99999-0000', senha: 'demo123', emailConfirmado: true };
+  const base = { telefone: '(34) 99999-0000', senha: 'demo123', emailConfirmado: true, termosAceitosEm: agora() };
   const todosOsDias = [0, 1, 2, 3, 4, 5, 6];
 
   ['Vestiário', 'Estacionamento', 'Iluminação', 'Churrasqueira', 'Bar', 'Wi-Fi', 'Arquibancada']

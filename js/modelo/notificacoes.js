@@ -22,17 +22,26 @@ class Notificacao {
   }
 }
 
+/* Botão do e-mail: o que ele mostra, a ação que faz e em que registro. */
+class LinkEmail {
+  constructor(d) {
+    this.rotulo = d.rotulo;
+    this.acao = d.acao;
+    this.alvo = d.alvo;
+  }
+}
+
 class EmailSimulado {
   constructor(d) {
     this.id = d.id ?? novoId('m');
     this.destinatario = d.destinatario;
     this.assunto = d.assunto;
     this.texto = d.texto;
-    this.link = d.link ?? null;
+    this.link = d.link ? new LinkEmail(d.link) : null;
     this.data = d.data ?? agora();
   }
 
-  // [US01 US02 US15 UC01 UC02 UC16]
+  // [US01 US02 US15 UC01 UC02 UC03 UC16]
   registrar() {
     Repositorio.cadastrar('emails', this);
   }

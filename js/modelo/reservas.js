@@ -156,9 +156,11 @@ class Pagamento {
   /* Aviso do gateway (webhook): aprova o pagamento e confirma a reserva. */
   // [US12 UC13 RN8]
   confirmar() {
+    ReservaService.liberarHorariosExpirados();
     exigir(this.status === StatusPagamento.PENDENTE, 'Este pagamento não está mais pendente.');
     this.reserva.confirmar();
     this.status = StatusPagamento.APROVADO;
+    this.reserva.pagamentos.forEach((p) => p.cancelar()); // outras tentativas que ficaram pendentes
     this.pagoEm = agora();
     this.valorComissao = this.calcularComissao();
     const { quadra, jogador, data, horaInicio } = this.reserva;
@@ -217,7 +219,7 @@ class Reembolso {
     Repositorio.salvar();
   }
 
-  // [US13 UC14]
+  // [US08 US13 UC09 UC14 RN6]
   registrar() {
     const restante = centavos(this.pagamento.valor - this.pagamento.calcularTotalReembolsado());
     exigir(this.valor <= restante, 'O reembolso passa do valor pago.');
@@ -253,9 +255,9 @@ class Avaliacao {
 
   // [US19 UC19]
   editar(nota, comentario) {
+    new Avaliacao({ nota }).validarNota();
     this.nota = Number(nota);
     this.comentario = comentario;
-    this.validarNota();
     this.data = agora();
     Repositorio.salvar();
   }

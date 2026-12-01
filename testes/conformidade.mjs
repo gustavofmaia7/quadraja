@@ -13,10 +13,22 @@ vm.runInContext('carregarExemplo()', ctx);
 const no = (expr) => vm.runInContext(expr, ctx);
 const erros = [];
 const erro = (m) => erros.push(m);
+/* Nomes dos parâmetros escritos no código, sem os valores padrão. */
+function parametrosDe(expr) {
+  const t = no(`${expr}.toString()`);
+  let nivel = 0; let atual = ''; const lista = [];
+  for (let i = t.indexOf('('); i < t.length; i++) {
+    const ch = t[i];
+    if ('([{'.includes(ch)) { nivel += 1; if (nivel === 1) continue; }
+    if (')]}'.includes(ch)) { nivel -= 1; if (!nivel) break; }
+    if (ch === ',' && nivel === 1) { lista.push(atual); atual = ''; } else atual += ch;
+  }
+  return [...lista, atual].map((x) => x.split('=')[0].trim()).filter(Boolean);
+}
 export const lerAtributo = (t) => { const m = t.match(/^([+#-]) (\/?)(\w+): (.+?)( \[[^\]]+\])?( = [^{]+?)?((?: \{[^}]+\})*)$/); return { vis: m[1], derivado: !!m[2], nome: m[3], tipo: m[4].trim(), mult: (m[5] || '').trim(), inicial: (m[6] || '').replace(' = ', '').trim(), marcas: m[7] || '', estatico: /\{static\}/.test(m[7] || '') }; };
 export const lerMetodo = (t) => { const m = t.match(/^([+#-]) (\w+)\((.*)\): ([^{]+?)((?: \{[^}]+\})*)$/); return { vis: m[1], nome: m[2], params: m[3] ? m[3].split(', ').map((x) => x.split(':')[0].trim()) : [], retorno: m[4].trim(), estatico: /\{static\}/.test(m[5]), abstrato: /\{abstract\}/.test(m[5]) }; };
 
-let nMet = 0; let nAtr = 0;
+let nMet = 0; let nAtr = 0; let nIni = 0;
 const todasNoCodigo = new Set(['util', 'repositorio', 'modelo/usuarios', 'modelo/quadras', 'modelo/reservas', 'modelo/partidas', 'modelo/notificacoes', 'servicos'].flatMap((f) => [...fs.readFileSync(`${RAIZ}/js/${f}.js`, 'utf8').matchAll(/^class (\w+)/gm)].map((m) => m[1])));
 todasNoCodigo.delete('ErroDeNegocio'); todasNoCodigo.delete('ErroDeGateway');
 const noModelo = new Set(CLASSES.map((x) => x.nome));
@@ -33,8 +45,8 @@ for (const cl of CLASSES) {
   for (const m of doModelo) {
     const k = doCodigo.find(([t, n]) => n === m.nome && (t === 's') === m.estatico);
     if (!k) { erro(`${cl.nome}.${m.nome}() está no modelo e não no código`); continue; }
-    const opcional = cl.nome === 'Repositorio' && m.nome === 'listar' ? 1 : 0;
-    if (k[2] !== m.params.length - opcional) erro(`${cl.nome}.${m.nome}: ${m.params.length} parâmetros no modelo, ${k[2]} no código`);
+    const noCodigo = parametrosDe(m.estatico ? `${cl.nome}.${m.nome}` : `${cl.nome}.prototype.${m.nome}`).join(', ');
+    if (noCodigo !== m.params.join(', ')) erro(`${cl.nome}.${m.nome}: parâmetros (${m.params.join(', ')}) no modelo, (${noCodigo}) no código`);
   }
   for (const [t, n] of doCodigo) if (!doModelo.some((m) => m.nome === n && m.estatico === (t === 's'))) erro(`${cl.nome}.${n}() está no código e não no modelo`);
   // atributos
@@ -51,6 +63,14 @@ for (const cl of CLASSES) {
   const esperados = [...herdados, ...atr.filter((x) => !x.estatico && !x.derivado).map((x) => x.nome), ...cl.fk];
   for (const n of esperados) if (!props.includes(n)) erro(`${cl.nome}.${n} está no modelo e não no código`);
   for (const n of props) if (!esperados.includes(n)) erro(`${cl.nome}.${n} está no código e não no modelo`);
+  // valores iniciais dos atributos (inclusive os herdados)
+  const comInicial = [...(cl.super ? CLASSES.find((x) => x.nome === cl.super).atributos.map(lerAtributo) : []), ...atr].filter((x) => !x.estatico && x.inicial);
+  for (const x of comInicial) {
+    const valor = String(no(`new ${cl.nome}(${arg}).${x.nome}`));
+    const esperado = ENUMERACOES[x.tipo] ? String(no(`${x.tipo}.${x.inicial}`)) : x.inicial;
+    nIni += 1;
+    if (valor !== esperado) erro(`${cl.nome}.${x.nome}: começa com ${valor} no código e ${esperado} no modelo`);
+  }
 }
 // Usuario é abstrata de verdade?
 for (const x of CLASSES.filter((y) => y.abstrata)) { let deu = false; try { no(`new ${x.nome}({})`); deu = true; } catch { /* certo */ } if (deu) erro(`${x.nome} deveria ser abstrata`); }
@@ -60,8 +80,18 @@ for (const [n, lit] of Object.entries(ENUMERACOES)) { const k = no(`typeof ${n} 
 const tipos = new Set(['String', 'int', 'double', 'boolean', 'void', 'Date', 'DateTime', 'Hora', 'Object', 'Function', 'Class', ...Object.keys(ENUMERACOES), ...noModelo]);
 for (const cl of CLASSES) for (const t of [...cl.atributos, ...cl.metodos]) for (const m of t.replace(/\{[^}]+\}/g, '').replace(/ = .*$/, '').matchAll(/: ([A-Za-z]+)/g)) if (!tipos.has(m[1])) erro(`${cl.nome}: tipo ${m[1]} não definido (${t})`);
 for (const x of ASSOCIACOES) for (const n of [x.de, x.para, x.classe].filter(Boolean)) if (!noModelo.has(n)) erro(`associação com classe inexistente: ${n}`);
+// cada sentido de navegação do modelo existe no código (método, propriedade calculada ou campo)
+for (const x of ASSOCIACOES) {
+  if (!x.ida && !x.volta) erro(`associação ${x.de} ${x.nome} ${x.para} sem navegação`);
+  for (const [cl, membro] of [[x.de, x.ida], [x.para, x.volta]]) {
+    if (!membro) continue;
+    const arg = { ResumoFinanceiro: '[], 0', LinhaResumo: '{}, []' }[cl] ?? '{}';
+    const existe = no(`'${membro}' in ${cl}.prototype`) || (!CLASSES.find((y) => y.nome === cl).abstrata && no(`'${membro}' in new ${cl}(${arg})`));
+    if (!existe) erro(`associação ${x.de} ${x.nome} ${x.para}: ${cl}.${membro} não existe no código`);
+  }
+}
 for (const d of DEPENDENCIAS) for (const n of d) if (!noModelo.has(n)) erro(`dependência com classe inexistente: ${n}`);
 
-console.log(`${CLASSES.length} classes, ${nAtr} atributos, ${nMet} métodos, ${Object.keys(ENUMERACOES).length} enumerações, ${ASSOCIACOES.length} associações`);
+console.log(`${CLASSES.length} classes, ${nAtr} atributos (${nIni} valores iniciais), ${nMet} métodos, ${Object.keys(ENUMERACOES).length} enumerações, ${ASSOCIACOES.length} associações`);
 if (erros.length) { console.log(erros.map((e) => `DIVERGE  ${e}`).join('\n')); process.exit(1); }
 console.log('modelo e código conferem');

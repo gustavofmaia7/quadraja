@@ -11,7 +11,8 @@ const comSelo = (s) => esc(s).replace(SELO_FICTICIO, '<span class="tag">Dado fic
 const semSelo = (s) => String(s ?? '').replace(SELO_FICTICIO, '').trim();
 
 const dois = (n) => String(n).padStart(2, '0');
-const reais = (n) => `R$ ${Number(n).toFixed(2).replace('.', ',')}`;
+const reais = (n) => `R$ ${Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
+const notaBR = (n) => Number(n).toFixed(1).replace('.', ',');
 const centavos = (n) => Math.round(n * 100) / 100;
 const soma = (lista) => lista.reduce((a, b) => a + b, 0);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,6 +39,9 @@ function emMinutos(hora) {
 const emHora = (min) => `${dois(Math.floor(min / 60))}:${dois(min % 60)}`;
 /* Os intervalos [a1, a2) e [b1, b2) se cruzam? */
 const sobrepoe = (a1, a2, b1, b2) => emMinutos(a1) < emMinutos(b2) && emMinutos(a2) > emMinutos(b1);
+
+const horaValida = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+const dataValida = (d) => /^\d{4}-\d\d-\d\d$/.test(d);
 
 /* Para comparar textos sem ligar para acento nem maiúscula. */
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -69,6 +73,11 @@ function resumirSenha(s) {
 const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const telefoneValido = (t) => soDigitos(t).length >= 10;
 const soDigitos = (s) => String(s ?? '').replace(/\D/g, '');
+/* E-mails iguais sem ligar para maiúsculas; telefones iguais pelos dígitos. */
+function mesmoContato(a, b) {
+  if (emailValido(a) || emailValido(b)) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return soDigitos(a) !== '' && soDigitos(a) === soDigitos(b);
+}
 function luhnValido(numero) {
   let total = 0;
   let dobra = false;

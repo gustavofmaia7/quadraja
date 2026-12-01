@@ -7,13 +7,8 @@ class Estabelecimento {
     this.proprietarioId = d.proprietarioId;
     this.nome = (d.nome ?? '').trim();
     this.documento = soDigitos(d.documento);
-    this.telefone = d.telefone ?? '';
-    this.logradouro = d.logradouro ?? '';
-    this.numero = d.numero ?? '';
-    this.bairro = d.bairro ?? '';
-    this.cidade = d.cidade ?? '';
-    this.uf = String(d.uf ?? '').toUpperCase();
-    this.cep = d.cep ?? '';
+    for (const campo of ['telefone', 'logradouro', 'numero', 'bairro', 'cidade', 'uf', 'cep']) this[campo] = String(d[campo] ?? '').trim();
+    this.uf = this.uf.toUpperCase();
     this.latitude = d.latitude ?? null;
     this.longitude = d.longitude ?? null;
   }
@@ -29,15 +24,22 @@ class Estabelecimento {
 
   // [US02 UC03]
   validarCadastro() {
-    exigir(this.nome && this.telefone, 'Informe nome e telefone do estabelecimento.');
-    exigir(this.logradouro && this.numero && this.bairro && this.cidade && this.uf && this.cep, 'Complete o endereço do estabelecimento.');
+    exigir(this.nome && telefoneValido(this.telefone), 'Informe o nome e o telefone com DDD do estabelecimento.');
+    exigir(this.temEnderecoCompleto(), 'Complete o endereço do estabelecimento.');
     exigir(this.validarDocumento(), 'CNPJ ou CPF inválido. Confira os números.');
     exigir(!Repositorio.listar('estabelecimentos', (e) => e.id !== this.id && e.documento === this.documento).length, 'Este documento já está cadastrado.');
   }
 
+  // [US02 US05 UC03 UC06]
+  temEnderecoCompleto() {
+    return [this.logradouro, this.numero, this.bairro, this.cidade, this.uf, this.cep].every(Boolean);
+  }
+
   // [US02 UC03 RN4]
   atualizar(dados) {
-    for (const campo of ['nome', 'telefone', 'logradouro', 'numero', 'bairro', 'cidade']) if (dados[campo] !== undefined) this[campo] = dados[campo];
+    const antes = { ...this };
+    for (const campo of ['nome', 'telefone', 'logradouro', 'numero', 'bairro', 'cidade']) if (dados[campo] !== undefined) this[campo] = dados[campo].trim();
+    try { this.validarCadastro(); } catch (e) { Object.assign(this, antes); throw e; }
     Repositorio.salvar();
   }
 
@@ -86,14 +88,14 @@ class Quadra {
   get reservas() { return Repositorio.listar('reservas', (r) => r.quadraId === this.id); }
   get avaliacoes() { return Repositorio.listar('avaliacoes', (a) => a.quadraId === this.id).sort((a, b) => b.data - a.data); }
 
-  // [US03 UC04]
+  // [US03 US07 UC04 UC08]
   validarDados() {
     exigir(this.nome, 'Informe o nome da quadra.');
     exigir(this.capacidade > 0, 'Informe uma capacidade maior que zero.');
     exigir(this.prazoCancelamentoHoras >= 0, 'O prazo de cancelamento não pode ser negativo.');
   }
 
-  // [US03 US07 UC08 RN5]
+  // [US03 US07 UC08]
   editar(dados) {
     const antes = { ...this };
     Object.assign(this, new Quadra({ ...this, ...dados, id: this.id, estabelecimentoId: this.estabelecimentoId, status: this.status }));
@@ -108,16 +110,16 @@ class Quadra {
     Repositorio.salvar();
   }
 
-  // [US05 UC06]
+  // [US05 US06 US07 UC06 UC07 UC08]
   validarCompletude() {
-    const e = this.estabelecimento;
     const faltas = [];
     if (!this.nome) faltas.push('Nome da quadra');
     if (!(this.capacidade > 0)) faltas.push('Capacidade');
     if (!this.fotos.length) faltas.push('Ao menos uma foto');
-    if (!e.logradouro || !e.cidade) faltas.push('Endereço do estabelecimento');
+    if (!this.estabelecimento.temEnderecoCompleto()) faltas.push('Endereço do estabelecimento');
     if (!this.horarios.length) faltas.push('Horários de funcionamento');
     if (!this.faixas.length) faltas.push('Faixas de preço');
+    else if (this.horarios.length && !DIAS.some((_, i) => this.gerarHorarios(somarDias(hoje(), i)).length)) faltas.push('Preço que cubra algum horário de funcionamento');
     return faltas;
   }
 
@@ -148,7 +150,7 @@ class Quadra {
 
   // [US07 UC08]
   inativar() {
-    exigir(!this.temReservaFutura(), 'Há reservas futuras. Cancele-as antes de inativar.');
+    exigir(!this.temReservaFutura(), `Há reservas futuras. Cancele as confirmadas antes de inativar; as que estão em pagamento são pagas ou liberadas em até ${Reserva.MINUTOS_RETENCAO} minutos.`);
     exigir(this.status === StatusQuadra.PUBLICADA, 'Só é possível inativar quadra publicada.');
     this.status = StatusQuadra.INATIVA;
     Repositorio.salvar();
@@ -156,7 +158,7 @@ class Quadra {
 
   // [US07 UC08]
   temReservaFutura() {
-    return this.reservas.some((r) => r.estaAtiva() && r.inicio > agora());
+    return this.reservas.some((r) => r.estaAtiva() && r.inicio > agora() && [StatusReserva.PRE_RESERVADA, StatusReserva.CONFIRMADA].includes(r.status));
   }
 
   /* Quadra publicada ou em validação não pode perder o último item obrigatório. */
@@ -169,12 +171,15 @@ class Quadra {
   // [US07 UC08]
   reativar() {
     exigir(this.status === StatusQuadra.INATIVA, 'Esta quadra não está inativa.');
+    const faltas = this.validarCompletude();
+    exigir(!faltas.length, `Complete o cadastro antes de reativar: ${faltas.join(', ')}`);
     this.status = StatusQuadra.PUBLICADA;
     Repositorio.salvar();
   }
 
-  // [US04 US09 US10 UC05 UC10 UC11]
+  // [US04 US09 US10 US11 UC05 UC10 UC11 UC12]
   gerarHorarios(data) {
+    if (!dataValida(data)) return [];
     const dia = diaDaSemana(data);
     const duracao = this.duracaoPeriodoMin;
     const lista = [];
@@ -190,7 +195,7 @@ class Quadra {
     return lista.sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
   }
 
-  // [US11 UC12 RN2 RN3 RN9]
+  // [US04 US09 US10 US11 UC05 UC10 UC11 UC12 RN2 RN3 RN9]
   verificarSituacao(horario) {
     if (this.bloqueios.some((b) => b.abrange(horario))) return SituacaoHorario.BLOQUEADO;
     const ocupado = this.reservas.some((r) => r.estaAtiva() && r.data === horario.data && sobrepoe(r.horaInicio, r.horaFim, horario.horaInicio, horario.horaFim));
@@ -198,7 +203,7 @@ class Quadra {
     return horario.inicio < agora() ? SituacaoHorario.ENCERRADO : SituacaoHorario.LIVRE;
   }
 
-  // [US09 US11 UC12 RN1 RN2]
+  // [US11 UC12 RN1 RN2]
   estaDisponivel(horario) {
     return this.status === StatusQuadra.PUBLICADA && this.verificarSituacao(horario) === SituacaoHorario.LIVRE;
   }
@@ -271,7 +276,7 @@ class HorarioFuncionamento {
 
   // [US04 UC05]
   validarIntervalo() {
-    return Boolean(this.horaInicio && this.horaFim) && this.horaFim > this.horaInicio;
+    return horaValida(this.horaInicio) && horaValida(this.horaFim) && this.horaFim > this.horaInicio;
   }
 
   /* Um dia pode ter mais de um turno; turno que cruza outro o substitui. */
@@ -301,12 +306,12 @@ class FaixaPreco {
 
   get quadra() { return Repositorio.consultar('quadras', this.quadraId); }
 
-  // [US04 UC05]
+  // [US04 US07 UC05 UC08]
   validarIntervalo() {
-    return Boolean(this.horaInicio && this.horaFim) && this.horaFim > this.horaInicio;
+    return horaValida(this.horaInicio) && horaValida(this.horaFim) && this.horaFim > this.horaInicio;
   }
 
-  // [US04 UC05]
+  // [US04 US07 UC05 UC08 RN5]
   cadastrar() {
     exigir(this.diasSemana.length, 'Escolha ao menos um dia da semana.');
     exigir(this.validarIntervalo(), 'O horário final deve ser depois do inicial.');
@@ -314,12 +319,12 @@ class FaixaPreco {
     Repositorio.cadastrar('faixas', this);
   }
 
-  // [US04 US10 UC05]
+  // [US04 US09 US10 UC05 UC10 UC11]
   abrange(diaSemana, hora) {
     return this.diasSemana.includes(diaSemana) && this.horaInicio <= hora && hora < this.horaFim;
   }
 
-  // [US04 US10 UC05]
+  // [US04 US09 US10 UC05 UC10 UC11]
   calcularValor(duracaoMin) {
     return centavos((this.valorHora * duracaoMin) / 60);
   }
@@ -343,9 +348,9 @@ class BloqueioHorario {
 
   get quadra() { return Repositorio.consultar('quadras', this.quadraId); }
 
-  // [US04 UC05]
+  // [US04 US07 UC05 UC08]
   validarIntervalo() {
-    return Boolean(this.data && this.horaInicio && this.horaFim) && this.horaFim > this.horaInicio;
+    return dataValida(this.data) && horaValida(this.horaInicio) && horaValida(this.horaFim) && this.horaFim > this.horaInicio;
   }
 
   // [US04 US07 UC05 UC08 RN9]
@@ -357,7 +362,8 @@ class BloqueioHorario {
   cadastrar() {
     exigir(this.validarIntervalo(), 'O horário final deve ser depois do inicial.');
     const conflito = this.buscarConflito();
-    exigir(!conflito, `Há uma reserva ${conflito?.status === StatusReserva.PRE_RESERVADA ? 'em pagamento' : 'confirmada'} em ${dataBR(this.data)} às ${conflito?.horaInicio}. Cancele-a em Reservas antes de bloquear.`);
+    const emPagamento = conflito?.status === StatusReserva.PRE_RESERVADA;
+    exigir(!conflito, `Há uma reserva ${emPagamento ? 'em pagamento' : 'confirmada'} em ${dataBR(this.data)} às ${conflito?.horaInicio}. ${emPagamento ? `Aguarde até ${Reserva.MINUTOS_RETENCAO} minutos: ela será paga ou liberada.` : 'Cancele-a em Reservas antes de bloquear.'}`);
     Repositorio.cadastrar('bloqueios', this);
   }
 

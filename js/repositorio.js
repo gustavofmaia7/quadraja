@@ -29,23 +29,21 @@ class Repositorio {
 
   /* Lê o que está gravado e devolve cada registro à sua classe. */
   static carregar() {
-    let texto = null;
-    let bruto = null;
     try {
-      texto = localStorage.getItem(Repositorio.CHAVE);
-      bruto = JSON.parse(texto);
-    } catch { /* armazenamento bloqueado ou estragado: recomeça com os dados de exemplo */ }
-    if (!bruto || bruto.versao !== 2) return false;
-    Repositorio.gravado = texto;
-    Repositorio.esvaziar();
-    for (const campo of ['relogio', 'gatewayForaDoAr']) Repositorio.dados[campo] = bruto[campo];
-    for (const [colecao, Classe] of Object.entries(Repositorio.CLASSES)) {
-      Repositorio.dados[colecao] = (bruto[colecao] ?? []).map((d) => {
-        const Real = Classe === Usuario ? Usuario.identificarClasse(d.perfil) : Classe;
-        return new Real(d);
-      });
-    }
-    return true;
+      const texto = localStorage.getItem(Repositorio.CHAVE);
+      const bruto = JSON.parse(texto);
+      if (!bruto || bruto.versao !== 2) return false;
+      const lidos = { versao: 2, relogio: bruto.relogio, gatewayForaDoAr: bruto.gatewayForaDoAr };
+      for (const [colecao, Classe] of Object.entries(Repositorio.CLASSES)) {
+        lidos[colecao] = (bruto[colecao] ?? []).map((d) => {
+          const Real = Classe === Usuario ? Usuario.identificarClasse(d.perfil) : Classe;
+          return new Real(d);
+        });
+      }
+      Repositorio.gravado = texto;
+      Repositorio.dados = lidos;
+      return true;
+    } catch { return false; } // armazenamento bloqueado ou estragado: recomeça com os dados de exemplo
   }
 
   /* Se outra aba gravou algo, relê antes de continuar. */

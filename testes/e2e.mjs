@@ -47,9 +47,11 @@ const NA_PAGINA = `window.T={
 function ajudantes(p) {
   const r = (fn, ...a) => p.avaliar(`(${fn})(${a.map((x) => JSON.stringify(x)).join(',')})`);
   return { ...p, r, espera: dormir, irma: p.irma,
-    pagarCartao: async (numero = '4111 1111 1111 1111') => { await r(() => { T.todos('input[name=metodo]').find((e) => e.value === 'CARTAO').click(); }); const x = await r((n) => T.form('pagar', { numero: n, validade: '12/30', cvv: '123' }), numero); await dormir(800); return x; },
-    pagarPix: async () => { await r(() => T.form('pagar', { metodo: 'PIX' })); await dormir(800); await r(() => T.clicar('[data-act="webhookPix"]')); await dormir(100); } };
+    pagarCartao: async (numero = '4111 1111 1111 1111') => { await r(() => { T.todos('input[name=metodo]').find((e) => e.value === 'CARTAO').click(); }); const x = await r((n) => T.form('pagar', { numero: n, validade: '12/30', cvv: '123' }), numero); await fimDoPagamento(r); return x; },
+    pagarPix: async () => { await r(() => T.form('pagar', { metodo: 'PIX' })); await fimDoPagamento(r); await r(() => T.clicar('[data-act="webhookPix"]')); await dormir(100); } };
 }
+/* Espera o gateway simulado responder (numa aba em segundo plano o navegador atrasa os relógios). */
+async function fimDoPagamento(r) { for (let i = 0; i < 60; i++) { await dormir(100); if (await r(() => !Pagamento.emAndamento.size)) break; } await dormir(100); }
 const reservarPagando = async (p, conta, qid, dias, ini) => { await p.r((c) => T.entrar(T.conta(c)), conta); const h = await p.r((q, n, i) => T.reservar(q, T.dia(n), i || undefined), qid, dias, ini || ''); await p.pagarCartao(); return h; };
 
 /* ---------- Sprint 1 ---------- */
@@ -59,18 +61,24 @@ caso('US01', 'jogador se cadastra, sai e entra de novo', async (p) => {
   await p.r(() => T.entrar('pedro@exemplo.com', 'segredo1'));
   eq(await p.r(() => QJ.db.usuarios.find((u) => u.id === QJ.sessao).perfil), 'JOGADOR');
 });
-caso('US01', 'e-mail repetido e aceite da política são exigidos', async (p) => {
+caso('US01', 'e-mail repetido é recusado e o aceite dos termos é exigido', async (p) => {
   ok((await p.r(() => { QJ.go('auth', { tab: 'jog' }); return T.form('regJog', { nome: 'X', email: 'rafael@quadraja.demo', telefone: '(34) 99999-1111', senha: 'segredo1' }); })).includes('aceite'), 'sem aceite não envia');
   await p.r(() => T.form('regJog', { nome: 'X', email: 'RAFAEL@quadraja.demo', telefone: '(34) 99999-1111', senha: 'segredo1', aceite: true }));
   ok((await p.r(() => T.aviso())).includes('já tem cadastro'));
   eq(await p.r(() => QJ.db.usuarios.filter((u) => u.email.toLowerCase() === 'rafael@quadraja.demo').length), 1);
+  const direto = (d) => p.r((x) => { try { QJ.F.regJog(new Map(Object.entries(x))); return 'passou'; } catch (e) { return e.message; } }, { nome: 'X', email: 'novo@exemplo.com', telefone: '(34) 99999-1111', senha: 'segredo1', ...d });
+  ok((await direto({})).includes('Aceite os termos'), 'o modelo também exige o aceite'); ok((await direto({ aceite: 'on', senha: '123' })).includes('6 caracteres'), 'e o tamanho da senha');
 });
-caso('RN10', 'cinco senhas erradas bloqueiam a conta por 15 minutos', async (p) => {
-  for (let i = 0; i < 5; i++) await p.r(() => T.entrar(T.conta('rafael'), 'errada'));
-  ok((await p.r(() => T.aviso())).includes('15 minutos'));
+caso('RN10', 'cinco senhas erradas seguidas bloqueiam a conta por 15 minutos; um acerto zera a contagem', async (p) => {
+  const errar = async (n) => { for (let i = 0; i < n; i++) await p.r(() => T.entrar(T.conta('rafael'), 'errada')); };
+  await errar(4); await p.r(() => T.entrar(T.conta('rafael'))); eq(await p.r(() => QJ.sessao), 'u_rafael', 'quatro erros não bloqueiam');
+  await p.r(() => T.sair()); await p.ir(URL0, 400); await p.avaliar(NA_PAGINA);
+  await errar(1); ok((await p.r(() => T.aviso())).includes('incorretos'), 'o acerto zerou a contagem');
+  await errar(4); ok((await p.r(() => T.aviso())).includes('15 minutos'));
   await p.r(() => T.entrar(T.conta('rafael'))); eq(await p.r(() => QJ.sessao), null, 'bloqueada mesmo com a senha certa');
-  await p.r(() => T.clicar('[data-act="clock"][data-h="1"]')); await p.r(() => T.entrar(T.conta('rafael')));
-  ok(await p.r(() => !!QJ.sessao), 'libera depois do prazo');
+  await p.r(() => { QJ.go('auth'); T.clicar('[data-act="entrarDemo"][data-e="rafael@quadraja.demo"]'); }); eq(await p.r(() => QJ.sessao), null, 'o botão da conta de teste também respeita o bloqueio');
+  const passar = (min) => p.r((m) => { QJ.db.relogio += m * 60000; T.entrar(T.conta('rafael')); return QJ.sessao; }, min);
+  eq(await passar(14), null, 'aos 14 minutos continua bloqueada'); eq(await passar(2), 'u_rafael', 'aos 16 minutos já entra');
 });
 caso('US01', 'recuperação de senha não revela se o e-mail existe', async (p) => {
   await p.r(() => { QJ.go('auth', { tab: 'rec' }); T.form('recuperar', { email: 'naoexiste@exemplo.com' }); });
@@ -149,21 +157,26 @@ caso('RN9', 'bloqueio não pode cobrir reserva confirmada', async (p) => {
   const r = await p.r(() => QJ.db.reservas.find((x) => x.status === 'CONFIRMADA'));
   await p.r((x) => { T.entrar(T.conta('antonio')); QJ.go('quadraEdit', { id: x.quadraId }); T.form('bloq', { data: x.data, ini: x.horaInicio, fim: x.horaFim }); }, r);
   ok((await p.r(() => T.aviso())).includes('reserva confirmada')); eq(await p.r((i) => QJ.db.quadras.find((q) => q.id === i).bloqueios.length, r.quadraId), 0);
+  for (const [ini, fim] of [['20:30', '21:30'], ['19:30', '20:30'], ['19:00', '22:00']]) { await p.r((x) => T.form('bloq', x), { data: r.data, ini, fim }); ok((await p.r(() => T.aviso())).includes('reserva confirmada'), `cobre em parte: ${ini}`); }
+  eq(await p.r(() => QJ.db.bloqueios.length), 0); await p.r((x) => T.form('bloq', x), { data: r.data, ini: '21:00', fim: '22:00' }); eq(await p.r(() => QJ.db.bloqueios.length), 1, 'encostado na reserva pode');
 });
 caso('RN4', 'proprietário não abre quadra, reservas nem finanças de outro', async (p) => {
   await p.r(() => { T.entrar(T.conta('lucia')); QJ.go('quadraEdit', { id: 'q1' }); });
   ok((await p.r(() => T.txt())).includes('Acesso restrito'));
   ok(!(await p.r(() => { QJ.go('painel', { tab: 'reservas' }); return T.txt(); })).includes('Quadra 1'));
+  ok(!(await p.r(() => { QJ.go('painel', { tab: 'fin', per: '0' }); return T.txt(); })).includes('Quadra 1'));
   await p.r(() => { T.entrar(T.conta('rafael')); QJ.go('painel'); }); ok((await p.r(() => T.txt())).includes('Acesso restrito'));
   await p.r(() => QJ.go('admin')); ok((await p.r(() => T.txt())).includes('Acesso restrito'));
 });
 caso('US08', 'proprietário filtra reservas e marca realizada ou ausência só depois do início', async (p) => {
+  await reservarPagando(p, 'camila', 'q1', 1);
   await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('painel', { tab: 'reservas' }); });
   ok(await p.r(() => T.q('[data-act="marcar"]').disabled), 'jogo futuro não pode ser marcado');
   await p.r(() => T.form('frp', { st: 'REALIZADA' })); ok((await p.r(() => T.todos('tbody tr').length)) >= 3);
   for (let i = 0; i < 4; i++) await p.r(() => T.clicar('[data-act="clock"][data-h="24"]'));
-  await p.r(() => { QJ.go('painel', { tab: 'reservas' }); T.clicar('[data-act="marcar"][data-s="NAO_COMPARECEU"]'); });
-  eq(await p.r(() => QJ.db.reservas.filter((r) => r.status === 'NAO_COMPARECEU').length), 1);
+  await p.r(() => { QJ.go('painel', { tab: 'reservas' }); T.clicar('[data-act="marcar"][data-s="NAO_COMPARECEU"]'); T.clicar('[data-act="marcar"][data-s="REALIZADA"]'); });
+  eq(await p.r(() => QJ.db.reservas.slice(-2).map((r) => [r.jogadorId, r.status])), [['u_rafael', 'NAO_COMPARECEU'], ['u_camila', 'REALIZADA']]);
+  ok(await p.r(() => QJ.db.notificacoes.some((n) => n.usuarioId === 'u_camila' && n.mensagem.includes('Avalie'))), 'quem jogou é convidado a avaliar');
 });
 caso('US08', 'cancelamento pelo proprietário exige motivo e devolve 100% (RN6)', async (p) => {
   await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('painel', { tab: 'reservas' }); T.clicar('[data-act="cancP"]'); });
@@ -191,7 +204,9 @@ caso('US11', 'reserva segura o horário por 10 minutos e bloqueia para os outros
 });
 caso('RN3', 'pré-reserva vence em 10 minutos e o horário volta a ficar livre', async (p) => {
   await p.r(() => T.entrar(T.conta('rafael'))); const h = await p.r(() => T.reservar('q4', T.dia(2)));
-  await p.r(() => T.clicar('[data-act="clock"][data-h="1"]')); eq(await p.r(() => T.ultima().status), 'EXPIRADA');
+  eq(await p.r(() => (T.ultima().expiraEm - T.ultima().criadaEm) / 60000), 10);
+  const aos = (seg) => p.r((x) => { QJ.db.relogio += T.ultima().criadaEm + x * 1000 - QJ.agora(); QJ.go('pagamento', { id: T.ultima().id }); return T.ultima().status; }, seg);
+  eq(await aos(590), 'PRE_RESERVADA', 'aos 9min50 ainda está retido'); eq(await aos(601), 'EXPIRADA', 'aos 10min01 vence');
   ok((await p.r(() => T.txt())).includes('expirada')); ok(await p.r((x) => !!T.livre('q4', T.dia(2), x), h));
 });
 caso('US11', 'visitante é levado ao login e volta para a quadra escolhida', async (p) => {
@@ -217,6 +232,7 @@ caso('US12', 'clicar duas vezes em pagar não cobra em dobro', async (p) => {
 caso('RN3', 'pagamento que termina depois do vencimento não confirma a reserva', async (p) => {
   await p.r(() => { T.entrar(T.conta('rafael')); T.reservar('q4', T.dia(1)); T.todos('input[name=metodo]').find((e) => e.value === 'CARTAO').click(); T.form('pagar', { numero: '4111111111111111', validade: '12/30', cvv: '123' }); T.clicar('[data-act="clock"][data-h="1"]'); }); await p.espera(900);
   eq(await p.r(() => T.ultima().status), 'EXPIRADA'); eq(await p.r(() => QJ.db.pagamentos.filter((x) => x.reservaId === T.ultima().id && x.status === 'APROVADO').length), 0);
+  ok((await p.r(() => T.aviso())).includes('Nada foi cobrado'), 'a pessoa é avisada de que não houve cobrança');
 });
 /* ---------- Sprint 3 ---------- */
 caso('US13', 'cancelar com antecedência devolve 100% e libera o horário (RN6)', async (p) => {
@@ -284,10 +300,13 @@ caso('US18', 'histórico mostra reservas e partidas do jogador', async (p) => {
   await p.r(() => { T.entrar(T.conta('ana')); QJ.go('minhas'); }); ok((await p.r(() => T.txt())).includes('Partidas em que você joga'));
 });
 caso('US19', 'avaliação só de reserva realizada, editável, e muda a média', async (p) => {
+  const tentar = (status, nota) => p.r((st, n) => { T.entrar(T.conta('rafael')); try { QJ.F.avaliar(new Map([['nota', n], ['comentario', 'x']]), { dataset: { r: QJ.db.reservas.find((x) => x.jogadorId === 'u_rafael' && x.status === st).id } }); return 'passou'; } catch (e) { return e.message; } }, status, nota);
+  ok((await tentar('CONFIRMADA', '5')).includes('concluídas'), 'reserva que ainda não aconteceu'); ok((await tentar('REALIZADA', '9')).includes('1 a 5'));
   const media = () => p.r(() => { QJ.go('quadra', { id: 'q1' }); return T.q('.chip.good').textContent; });
   const a = await media();
   await p.r(() => { T.entrar(T.conta('rafael')); QJ.go('minhas'); T.clicar('[data-act="avaliando"]'); T.form('avaliar', { nota: '1', comentario: 'Ruim' }); }); const b = await media(); ok(a !== b);
   await p.r(() => { QJ.go('minhas'); T.clicar('[data-act="avaliando"]'); T.form('avaliar', { nota: '5', comentario: 'Bom' }); }); eq(await p.r(() => QJ.db.avaliacoes.filter((x) => x.jogadorId === 'u_rafael').length), 1);
+  ok((await tentar('REALIZADA', '9')).includes('1 a 5')); eq(await p.r(() => QJ.db.avaliacoes.find((x) => x.jogadorId === 'u_rafael').nota), 5, 'nota inválida não altera a avaliação');
 });
 caso('US20', 'resumo financeiro: total, reembolsos, 10% e valor a receber (RN8)', async (p) => {
   await reservarPagando(p, 'rafael', 'q4', 5); await reservarPagando(p, 'rafael', 'q4', 6);
@@ -343,10 +362,9 @@ caso('US13', 'cancelar reserva com partida avisa os participantes', async (p) =>
   await p.r(() => { T.entrar(T.conta('camila')); QJ.go('convite', { codigo: 'AMIGOS7' }); }); ok((await p.r(() => T.txt())).includes('Convite expirado'));
 });
 caso('RN2', 'mudar a duração dos períodos não permite reservar por cima de outra reserva', async (p) => {
-  const r = await p.r(() => QJ.db.reservas.find((x) => x.status === 'CONFIRMADA'));
+  await reservarPagando(p, 'camila', 'q1', 2, '19:00'); // a outra reserva do dia é 20:00-21:00
   await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('quadraEdit', { id: 'q1' }); T.form('duracao', { dur: '90' }); });
-  const livres = await p.r((x) => { QJ.go('quadra', { id: 'q1', data: x.data }); return T.todos('button.slot').map((b) => b.dataset.ini); }, r);
-  const min = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3)); ok(livres.every((h) => min(h) >= min(r.horaFim) || min(h) + 90 <= min(r.horaInicio)), livres.join(' '));
+  eq(await p.r(() => { QJ.go('quadra', { id: 'q1', data: T.dia(2) }); return T.todos('.slot').map((x) => x.querySelector('b').textContent + (x.classList.contains('off') ? ' ocupado' : ' livre')); }), ['17:00 livre', '18:30 ocupado', '20:00 ocupado', '21:30 livre']);
 });
 caso('RN4', 'chamada direta não altera reserva nem quadra de outro proprietário', async (p) => {
   const tenta = (f) => p.r(`(g)=>{try{(${f})();return 'passou'}catch(e){return e.message}}`.replace('(g)', '()'));
@@ -380,7 +398,6 @@ caso('US17', 'sorteio: 300 grupos aleatórios sempre ficam equilibrados', async 
       if (Math.abs(a.escalacoes.length - b.escalacoes.length) > 1) erros.push('tamanhos ' + a.escalacoes.length + ' e ' + b.escalacoes.length);
       if (Math.abs(gol(a) - gol(b)) > 1) erros.push('goleiros');
       const d = a.calcularNivelTotal() - b.calcularNivelTotal();
-      if (n % 2) { const maior = a.escalacoes.length > b.escalacoes.length ? a : b; const menor = maior === a ? b : a; if (maior.calcularNivelTotal() - maior.escalacoes.at(-1).nivel > menor.calcularNivelTotal()) erros.push('excedente no time mais forte'); continue; }
       for (const x of a.escalacoes) for (const y of b.escalacoes) if (!x.verificarGoleiro() && !y.verificarGoleiro() && Math.abs(d - 2 * (x.nivel - y.nivel)) < Math.abs(d)) erros.push('ainda dava para melhorar');
     }
     return erros;
@@ -482,6 +499,104 @@ caso('Qualidade', 'sem rolagem lateral em 390 px nas principais telas', async (p
     const w = await p.r((a, b, d) => { T.entrar(T.conta(a)); QJ.go(b, d); return document.documentElement.scrollWidth; }, c, v, x); if (w > 390) est.push(`${v}:${w}`);
   }
   eq(est, []);
+});
+
+/* ---------- casos acrescentados na revisão final ---------- */
+const tentar = (p, fn, ...a) => p.r(`async (...a) => { try { await (${fn})(...a); return 'passou'; } catch (e) { return e.message; } }`, ...a);
+caso('RN3', 'a contagem chega a zero de verdade, libera o horário e não trava a tela', async (p) => {
+  await p.r(() => { T.entrar(T.conta('rafael')); T.reservar('q4', T.dia(1)); T.ultima().expiraEm = QJ.agora() + 1600; QJ.go('pagamento', { id: T.ultima().id }); });
+  await p.espera(2600); ok((await p.r(() => T.txt())).includes('Pré-reserva expirada')); eq(await p.r(() => T.ultima().status), 'EXPIRADA');
+});
+caso('RN6', 'o prazo gratuito é o da quadra e vale até o último minuto', async (p) => {
+  await reservarPagando(p, 'rafael', 'q2', 4);
+  const limites = await p.r(() => { const r = T.ultima(); const real = Date.now; const antes = (ms) => { Date.now = () => r.inicio - ms - QJ.db.relogio; try { return r.calcularReembolso(false); } finally { Date.now = real; } }; return [18 * 36e5, 12 * 36e5, 12 * 36e5 - 1].map(antes); });
+  eq(limites, [110, 110, 55], 'a quadra 2 tem prazo de 12 h');
+  await p.r(() => { QJ.go('minhas'); T.clicar('[data-act="cancelando"][data-r="' + T.ultima().id + '"]'); QJ.db.relogio += T.ultima().inicio - 36e5 - QJ.agora(); T.clicar('[data-act="confirmarCancel"]'); });
+  ok((await p.r(() => T.aviso())).includes('Confira o novo valor'), 'o prazo acabou com a confirmação aberta'); eq(await p.r(() => T.ultima().status), 'CONFIRMADA'); ok((await p.r(() => T.txt())).includes('reembolso de 50%'));
+});
+caso('RN6', 'desistir numa aba parada não cancela reserva que outra aba já pagou', async (p) => {
+  const b = ajudantes(await p.irma()); await b.ir(URL0, 400); await b.avaliar(NA_PAGINA);
+  await p.r(() => { T.entrar(T.conta('rafael')); T.reservar('q4', T.dia(1)); T.todos('input[name=metodo]').find((e) => e.value === 'CARTAO').click(); T.q('#c-n').focus(); });
+  await b.r(() => { T.entrar(T.conta('rafael')); QJ.go('pagamento', { id: T.ultima().id }); }); await b.pagarPix();
+  ok(await p.r(() => !!T.q('[data-act="desistir"]')), 'a primeira aba continua no formulário'); await p.r(() => T.clicar('[data-act="desistir"]'));
+  ok((await p.r(() => T.aviso())).includes('não está mais aguardando')); eq(await p.r(() => T.ultima().status), 'CONFIRMADA'); ok((await p.r(() => T.txt())).includes('Reserva confirmada'));
+});
+caso('RN4', 'chamada direta não paga, não cancela e não desiste da reserva de outro jogador', async (p) => {
+  const r = await p.r(() => { T.entrar(T.conta('rafael')); T.reservar('q4', T.dia(1)); const pre = T.ultima().id; T.entrar(T.conta('camila')); QJ.S.p = { id: pre }; return { pre, conf: QJ.db.reservas.find((x) => x.jogadorId === 'u_rafael' && x.status === 'CONFIRMADA').id }; });
+  ok((await tentar(p, (x) => QJ.A.desistir({ r: x }), r.pre)).includes('outro jogador')); ok((await tentar(p, (x) => QJ.A.confirmarCancel({ r: x, v: QJ.db.reservas.find((y) => y.id === x).calcularReembolso(false) }), r.conf)).includes('outro jogador'));
+  ok((await tentar(p, () => QJ.F.pagar(new Map([['metodo', 'PIX']])))).includes('outro jogador')); ok((await tentar(p, () => QJ.A.trocarMetodo())).includes('outro jogador'));
+  eq(await p.r((a, b) => [a, b].map((i) => QJ.db.reservas.find((x) => x.id === i).status), r.pre, r.conf), ['PRE_RESERVADA', 'CONFIRMADA']);
+});
+caso('RN1', 'chamada direta não reserva quadra fora da busca nem data inventada', async (p) => {
+  await p.r(() => T.entrar(T.conta('camila')));
+  for (const [q, data] of [['q3', null], ['q1', '+002099-12-05'], ['q1', '']]) ok((await tentar(p, (a, d) => QJ.A.reservar({ q: a, data: d ?? T.dia(1), ini: '19:00' }), q, data)).includes('indisponível'), `${q} ${data}`);
+  await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('quadraEdit', { id: 'q1' }); }); ok((await tentar(p, () => QJ.F.faixa({ get: (k) => ({ ini: '9<b>', fim: '9<i>', valor: '10' })[k], getAll: () => ['1'] }))).includes('depois do inicial'), 'hora inválida');
+});
+caso('US12', 'Pix não é confirmado com o gateway fora do ar nem depois do vencimento', async (p) => {
+  await p.r(() => { T.entrar(T.conta('rafael')); T.reservar('q4', T.dia(1)); T.form('pagar', { metodo: 'PIX' }); }); await p.espera(800);
+  await p.r(() => { T.clicar('[data-act="alternarGateway"]'); T.clicar('[data-act="webhookPix"]'); }); ok((await p.r(() => T.aviso())).includes('fora do ar')); eq(await p.r(() => T.ultima().status), 'PRE_RESERVADA');
+  await p.r(() => T.clicar('[data-act="alternarGateway"]')); await p.r(() => { T.ultima().expiraEm = QJ.agora() - 1; T.clicar('[data-act="webhookPix"]'); }); eq(await p.r(() => [T.ultima().status, QJ.db.pagamentos.at(-1).status]), ['EXPIRADA', 'CANCELADO']);
+});
+caso('US14', 'em quadra pequena a partida usa o maior time que cabe', async (p) => {
+  await p.r(() => { T.entrar(T.conta('lucia')); QJ.go('quadraEdit', { id: 'q4' }); T.form('quadraDados', { capacidade: '8' }); });
+  await reservarPagando(p, 'camila', 'q4', 3); await p.r(() => T.clicar('[data-act="criarPartida"]')); eq(await p.r(() => T.todos('#pj option').map((o) => o.value)), ['4']);
+  await p.r(() => T.form('partida', { nome: 'Racha' })); ok((await p.r(() => T.txt())).includes('1/8 confirmados'));
+});
+caso('US15', 'convites não repetem contato e não passam da capacidade', async (p) => {
+  await partidaDaCamila(p); const convidar = (c) => p.r((x) => { T.form('convidar', { contato: x }); return T.aviso(); }, c);
+  await convidar('(34) 98888-0001'); for (const c of ['34988880001', '34 98888 0001']) ok((await convidar(c)).includes('já foi convidado'), c);
+  ok(!(await convidar('34988880001@exemplo.com')).includes('já foi'), 'e-mail com os mesmos dígitos é outro contato'); for (let i = 0; i < 7; i++) await convidar(`x${i}@exemplo.com`);
+  ok((await convidar('sobrou@exemplo.com')).includes('Limite de jogadores'));
+});
+caso('US16', 'lista de espera chama quem entrou primeiro; aceitar de novo não muda nada', async (p) => {
+  const pa = await partidaDaCamila(p); const aceitar = (c, k) => p.r((x, y) => { T.entrar(x); QJ.go('convite', { codigo: y }); T.form('responder', {}, 'aceitar'); }, c, k);
+  for (const e of ['x1', 'x2']) await p.r((x) => { T.sair(); QJ.go('auth', { tab: 'jog' }); T.form('regJog', { nome: x, email: x + '@exemplo.com', telefone: '(34) 99999-1111', senha: 'demo123', aceite: true }); }, e);
+  await p.r((i) => { T.entrar(T.conta('camila')); QJ.go('partida', { id: i }); T.form('convidar', { contato: 'x1@exemplo.com' }); }, pa.id); // x1 foi convidado antes
+  for (const n of ['rafael', 'ana', 'beto', 'carla', 'diego', 'edu', 'fabi', 'gui']) await aceitar(`${n}@quadraja.demo`, pa.codigoConvite);
+  await p.r((k) => { T.sair(); QJ.go('auth', { tab: 'jog' }); T.form('regJog', { nome: 'Nono', email: 'nono@exemplo.com', telefone: '(34) 99999-3333', senha: 'demo123', aceite: true }); QJ.go('convite', { codigo: k }); T.form('responder', {}, 'aceitar'); }, pa.codigoConvite);
+  await aceitar('x2@exemplo.com', pa.codigoConvite); await aceitar('x1@exemplo.com', pa.codigoConvite); // na espera: x2 chegou antes de x1
+  ok((await tentar(p, (k) => { QJ.F.responder(new Map([['nivel', '3'], ['posicao', 'Meio']]), { dataset: { codigo: k } }, {}); }, pa.codigoConvite)).includes('já respondeu'));
+  await p.r((i) => { T.entrar(T.conta('ana')); QJ.go('partida', { id: i }); T.clicar('[data-act="desistirVaga"]'); }, pa.id);
+  eq(await p.r((i) => ['x1', 'x2'].map((n) => QJ.db.convites.find((c) => c.partidaId === i && c.contato === n + '@exemplo.com').status), pa.id), ['ESPERA', 'ACEITO']);
+});
+caso('US17', 'não confirma sorteio desatualizado nem de partida cancelada', async (p) => {
+  await p.r(() => { T.entrar(T.conta('rafael')); QJ.go('partida', { id: 'pa1' }); T.clicar('[data-act="sortear"]'); T.entrar(T.conta('ana')); QJ.go('partida', { id: 'pa1' }); T.clicar('[data-act="desistirVaga"]'); T.entrar(T.conta('rafael')); QJ.go('partida', { id: 'pa1' }); });
+  eq(await p.r(() => T.todos('[data-act="confirmarSorteio"]').length), 0, 'o botão some'); ok((await tentar(p, () => QJ.A.confirmarSorteio({ p: 'pa1' }))).includes('Sorteie novamente'));
+  await p.r(() => { T.clicar('[data-act="sortear"]'); QJ.go('minhas'); T.clicar('[data-act="cancelando"]'); T.clicar('[data-act="confirmarCancel"]'); }); await p.espera(700);
+  ok((await tentar(p, () => QJ.A.confirmarSorteio({ p: 'pa1' }))).includes('foi cancelada')); eq(await p.r(() => QJ.db.partidas[0].sorteioConfirmado), false);
+});
+caso('US18', 'partida cancelada aparece como cancelada para o convidado', async (p) => {
+  await p.r(() => { T.entrar(T.conta('rafael')); QJ.go('minhas'); T.clicar('[data-act="cancelando"]'); T.clicar('[data-act="confirmarCancel"]'); }); await p.espera(700);
+  const t = await p.r(() => { T.entrar(T.conta('ana')); QJ.go('minhas'); return T.todos('.card').at(-1).innerText; }); ok(t.includes('Cancelada') && !t.includes('Confirmado'), t);
+});
+caso('US07', 'quadra inativa só volta à busca com o cadastro completo', async (p) => {
+  await p.r(() => { T.entrar(T.conta('lucia')); QJ.go('quadraEdit', { id: 'q4' }); T.clicar('[data-act="inativar"]'); while (T.q('[data-act="rmFoto"]')) T.clicar('[data-act="rmFoto"]'); T.clicar('[data-act="reativar"]'); });
+  ok((await p.r(() => T.aviso())).includes('Complete o cadastro')); eq(await p.r(() => QJ.db.quadras.find((q) => q.id === 'q4').status), 'INATIVA');
+  await p.r(() => { T.clicar('[data-act="fotoExemplo"]'); T.clicar('[data-act="reativar"]'); }); eq(await p.r(() => QJ.db.quadras.find((q) => q.id === 'q4').status), 'PUBLICADA');
+});
+caso('US02', 'UC03 2b: endereço só com espaços é recusado no cadastro e na edição', async (p) => {
+  const d = { nome: 'Nina', email: 'nina@exemplo.com', telefone: '(34) 99999-2222', senha: 'segredo1', enome: 'Arena', doc: '11222333000181', etel: '(34) 3200-1111', logradouro: 'Rua A', numero: '1', bairro: ' ', cidade: 'Uberlândia', uf: 'MG', cep: '38400-000', aceite: true };
+  await p.r((x) => { QJ.go('auth', { tab: 'prop' }); T.form('regProp', x); }, d); ok((await p.r(() => T.aviso())).includes('Complete o endereço')); eq(await p.r(() => QJ.sessao), null);
+  await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('painel', { tab: 'estab' }); T.form('estab', { cidade: '   ' }); }); ok((await p.r(() => T.aviso())).includes('Complete o endereço')); eq(await p.r(() => QJ.db.estabelecimentos[0].cidade), 'Uberlândia');
+});
+caso('US05', 'quadra sem preço para nenhum horário aberto não pode ser enviada', async (p) => {
+  const id = await criarQuadra(p);
+  await p.r(() => { T.clicar('[data-act="fotoExemplo"]'); T.form('func', { dias: ['1'], ini: '18:00', fim: '21:00' }); T.form('faixa', { dias: ['2'], ini: '18:00', fim: '21:00', valor: '80' }); });
+  ok((await p.r(() => T.txt())).includes('Preço que cubra')); ok(await p.r(() => T.q('[data-act="solicitar"]').disabled)); eq(await p.r((i) => QJ.db.quadras.find((q) => q.id === i).status, id), 'RASCUNHO');
+});
+caso('Qualidade', 'excluir a conta com outra aba gravando devolve tudo e anonimiza', async (p) => {
+  const b = ajudantes(await p.irma()); await b.ir(URL0, 400); await b.avaliar(NA_PAGINA); await b.r(() => T.entrar(T.conta('camila')));
+  for (const dia of [4, 5]) await reservarPagando(p, 'ana', 'q4', dia);
+  await p.r(() => { QJ.go('perfil', { del: '1' }); T.clicar('[data-act="excluirConta"]'); }); await p.espera(120); await b.r(() => { QJ.go('avisos'); T.clicar('[data-act="lerTodas"]'); }); await p.espera(1200);
+  eq(await p.r(() => { const u = QJ.db.usuarios.find((x) => x.id === 'u_ana'); return [u.status, u.email, QJ.db.reservas.slice(-2).map((r) => r.status), QJ.db.reembolsos.map((x) => [x.valor, x.status])]; }), ['EXCLUIDO', '', ['CANCELADA', 'CANCELADA'], [[100, 'CONCLUIDO'], [100, 'CONCLUIDO']]]);
+});
+caso('Qualidade', 'recarregar mantém a tela; redesenhar mantém o que estava digitado e o foco', async (p) => {
+  await p.r(() => { T.entrar(T.conta('antonio')); QJ.go('quadraEdit', { id: 'q1' }); }); await p.s('Page.reload'); await p.espera(600); await p.avaliar(NA_PAGINA); eq(await p.r(() => [QJ.S.view, QJ.S.p.id]), ['quadraEdit', 'q1']);
+  await p.r(() => { T.q('#q-ds').value = 'texto novo'; T.q('[data-act="fotoExemplo"]').focus(); T.clicar('[data-act="fotoExemplo"]'); }); eq(await p.r(() => [T.q('#q-ds').value, document.activeElement.dataset.act]), ['texto novo', 'fotoExemplo']);
+  await reservarPagando(p, 'camila', 'q4', 2); await p.r(() => { QJ.go('minhas'); T.clicar('[data-act="avaliando"]'); T.q('#av-c').value = 'só desta reserva'; T.clicar('[data-act="cancelando"][data-r="' + T.ultima().id + '"]'); }); ok(!(await p.r(() => JSON.stringify(T.todos('textarea').map((x) => x.value)))).includes('só desta'));
+});
+caso('Qualidade', 'dados gravados estragados recomeçam com o exemplo', async (p) => {
+  for (const ruim of ['{"versao":2,"usuarios":[null]}', '{"versao":2,"reservas":"abc"}', 'não é json']) { await p.r((x) => localStorage.setItem('quadraja.v2', x), ruim); await p.ir(`${URL0}?${Math.random()}`, 400); ok((await p.avaliar('document.querySelector("#app").innerText')).includes('Ache e reserve'), ruim); }
 });
 
 /* ---------- execução ---------- */

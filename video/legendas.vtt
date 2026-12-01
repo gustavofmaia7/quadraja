@@ -9,90 +9,102 @@ O problema: quem quer jogar depende de ligações para achar um horário, e quem
 00:00:16.350 --> 00:00:26.900
 O QuadraJá atende os dois lados. O jogador reserva, paga e organiza a partida. O proprietário controla a agenda e recebe antecipado.
 
-00:00:26.900 --> 00:00:31.650
+00:00:26.900 --> 00:00:39.400
+Jogador e proprietário criam a própria conta e aceitam os termos. O proprietário informa também o estabelecimento, e o sistema confere o CNPJ ou o CPF.
+
+00:00:39.400 --> 00:00:44.150
 Começamos pelo proprietário. O Seu Antônio entra na conta dele.
 
-00:00:31.650 --> 00:00:39.750
+00:00:44.150 --> 00:00:52.250
 No painel ele vê as quadras e cadastra uma nova, com piso, capacidade, prazo de cancelamento e infraestrutura.
 
-00:00:39.750 --> 00:00:47.900
+00:00:52.250 --> 00:01:00.400
 A quadra nasce como rascunho, e o sistema lista o que falta para publicar: foto, horários e preços.
 
-00:00:47.900 --> 00:00:54.250
+00:01:00.400 --> 00:01:06.750
 Ele adiciona a foto e define os dias de funcionamento.
 
-00:00:54.250 --> 00:00:59.700
+00:01:06.750 --> 00:01:12.200
 Depois, a faixa de preço por hora.
 
-00:00:59.700 --> 00:01:04.600
+00:01:12.200 --> 00:01:17.100
 Com o cadastro completo, ele solicita a publicação.
 
-00:01:04.600 --> 00:01:14.050
+00:01:17.100 --> 00:01:26.550
 Agora a administradora confere os dados na fila de validação e aprova. Só quadras aprovadas aparecem na busca.
 
-00:01:14.050 --> 00:01:24.600
+00:01:26.550 --> 00:01:37.100
 Do lado do jogador, a busca filtra por lugar, data, horário, preço, nota e comodidades. Não é preciso acertar os acentos.
 
-00:01:24.600 --> 00:01:29.250
+00:01:37.100 --> 00:01:41.750
 A quadra aprovada há pouco já aparece no resultado.
 
-00:01:29.250 --> 00:01:36.150
+00:01:41.750 --> 00:01:48.650
 Os detalhes mostram fotos, endereço, regras, avaliações e os horários livres de cada dia.
 
-00:01:36.150 --> 00:01:42.350
+00:01:48.650 --> 00:01:54.850
 Ao escolher um horário, quem ainda não entrou é levado ao login e volta para a mesma quadra.
 
-00:01:42.350 --> 00:01:50.350
+00:01:54.850 --> 00:02:02.850
 O horário fica retido por dez minutos, com contagem regressiva. Nesse tempo, ninguém mais consegue reservar.
 
-00:01:50.350 --> 00:01:57.750
+00:02:02.850 --> 00:02:10.250
 Primeiro, um cartão recusado: o sistema explica o motivo e permite tentar de novo.
 
-00:01:57.750 --> 00:02:08.250
+00:02:10.250 --> 00:02:20.750
 Com outro cartão, o pagamento é aprovado, a reserva é confirmada e o comprovante aparece. O proprietário também recebe um aviso.
 
-00:02:08.250 --> 00:02:16.900
+00:02:20.750 --> 00:02:29.400
 E se o pagamento não vier? Adiantando o relógio de demonstração, a pré-reserva vence e o horário volta a ficar livre.
 
-00:02:16.900 --> 00:02:24.750
+00:02:29.400 --> 00:02:37.250
 De uma reserva confirmada nasce a partida. O organizador dá o nome e escolhe quantos jogam por time.
 
-00:02:24.750 --> 00:02:32.500
+00:02:37.250 --> 00:02:45.000
 Ele convida pelo código, por um link ou pelo e-mail. O sistema recusa contato inválido ou repetido.
 
-00:02:32.500 --> 00:02:41.750
+00:02:45.000 --> 00:02:54.250
 A Camila tem convites esperando. Ela responde ao da Pelada dos amigos: informa nível e posição e confirma presença.
 
-00:02:41.750 --> 00:02:51.450
+00:02:54.250 --> 00:03:03.950
 Na Pelada dos amigos já há nove confirmados. O sorteio usa o nível e a posição de cada um e divide todos em dois times.
 
-00:02:51.450 --> 00:03:00.550
+00:03:03.950 --> 00:03:13.050
 A diferença de nível aparece na tela. Dá para sortear de novo; ao confirmar, os jogadores são avisados.
 
-00:03:00.550 --> 00:03:13.500
-O histórico guarda as reservas e os comprovantes. No cancelamento, o sistema mostra a regra antes: cem por cento com antecedência, cinquenta por cento fora do prazo.
+00:03:13.050 --> 00:03:17.450
+O histórico guarda as reservas e os comprovantes.
 
-00:03:13.500 --> 00:03:19.450
+00:03:17.450 --> 00:03:27.050
+Ao cancelar, o sistema mostra a regra antes: cem por cento de reembolso dentro do prazo da quadra e cinquenta por cento fora dele.
+
+00:03:27.050 --> 00:03:32.750
+O jogador confirma, o valor volta e o horário fica livre de novo.
+
+00:03:32.750 --> 00:03:38.700
 Depois do jogo, o jogador avalia a quadra, e a média muda na busca.
 
-00:03:19.450 --> 00:03:29.450
-No painel do proprietário ficam as reservas, com filtro, detalhe do jogador e do pagamento e o registro de quem jogou ou faltou.
+00:03:38.700 --> 00:03:51.750
+O proprietário edita a quadra quando quiser. Se tentar bloquear um horário já reservado, o sistema recusa; um horário livre é bloqueado.
 
-00:03:29.450 --> 00:03:38.800
+00:03:51.750 --> 00:04:01.400
+No painel ficam as reservas, com filtro, detalhe do jogador e do pagamento e o registro de quem jogou ou faltou.
+
+00:04:01.400 --> 00:04:10.750
 E o resumo financeiro: total pago, reembolsos, a taxa de dez por cento da plataforma e o valor a receber.
 
-00:03:38.800 --> 00:03:50.350
+00:04:10.750 --> 00:04:22.300
 Por trás da tela, o código usa as mesmas classes do diagrama de projeto. Um teste automático compara os dois, classe por classe e método por método.
 
-00:03:50.350 --> 00:03:59.000
-Cada método traz a marca da história que ele atende. Assim, dá para ir da história ao código e do código à história.
+00:04:22.300 --> 00:04:32.900
+No código, telas, ações e métodos trazem a marca da história que atendem. Assim, dá para ir da história ao código e do código à história.
 
-00:03:59.000 --> 00:04:06.300
-Setenta e dois testes percorrem as vinte histórias e as dez regras de negócio na própria tela.
+00:04:32.900 --> 00:04:41.800
+São 89 testes automáticos, que percorrem as vinte histórias e as dez regras de negócio na própria tela.
 
-00:04:06.300 --> 00:04:16.750
+00:04:41.800 --> 00:04:52.250
 Como é um MVP, não há servidor: os dados ficam no navegador, o pagamento é simulado e os e-mails aparecem numa caixa de demonstração.
 
-00:04:16.750 --> 00:04:23.950
+00:04:52.250 --> 00:04:59.450
 O código e o sistema estão nos endereços da tela. Agradecemos a atenção!
 

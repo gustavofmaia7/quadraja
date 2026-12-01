@@ -41,7 +41,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const e of elementos) for (const t of e.tags) if (!/^(US\d\d|UC\d\d|RN\d+|LGPD|interface|demonstração)$/.test(t)) erros.push(`marca desconhecida ${t} em ${e.nome}`);
   console.log(`${elementos.length} elementos marcados, ${testes.length} testes`);
   if (erros.length) { console.log(erros.join('\n')); process.exit(1); }
-  console.log('toda história, regra e caso de uso tem código; toda história e regra tem teste; todo método tem requisito');
+  console.log('toda história, regra e caso de uso tem código; toda história e regra tem teste; todo método das telas, do controle, do domínio e dos serviços tem requisito (o Repositorio é infraestrutura)');
   if (process.argv.includes('--gravar')) {
     const lig = (e) => `[\`${e.nome}\`](../${e.arquivo}#L${e.linha})`;
     const md = ['# Rastreabilidade', '', 'Gerado por `node testes/rastreabilidade.mjs --gravar` a partir das marcas `[US.. UC.. RN..]` do código. US = história de usuário, UC = caso de uso, RN = regra de negócio.', '', '## Do requisito para o código', '', '| Requisito | Telas | Ações e formulários | Métodos do modelo | Testes |', '|---|---|---|---|---|',
