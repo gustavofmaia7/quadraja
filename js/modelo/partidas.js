@@ -35,7 +35,7 @@ class Partida {
     Repositorio.cadastrar('partidas', this);
   }
 
-  // [US15 UC16]
+  // [US14 US15 UC15 UC16]
   gerarCodigo() {
     const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let codigo;

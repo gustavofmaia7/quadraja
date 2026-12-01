@@ -240,7 +240,7 @@ class SorteioService {
 }
 
 class NotificacaoService {
-  // [US06 US08 US12 US13 US15 US16 US17]
+  // [US05 US06 US08 US11 US12 US13 US15 US16 US17 UC06 UC07 UC09 UC12 UC13 UC14 UC16 UC17 UC18]
   static notificar(usuario, mensagem) {
     if (usuario && usuario.status === StatusUsuario.ATIVO) new Notificacao({ usuarioId: usuario.id, mensagem }).registrar();
   }

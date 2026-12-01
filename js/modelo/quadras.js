@@ -173,7 +173,7 @@ class Quadra {
     Repositorio.salvar();
   }
 
-  // [US04 US10 UC05 UC11]
+  // [US04 US09 US10 UC05 UC10 UC11]
   gerarHorarios(data) {
     const dia = diaDaSemana(data);
     const duracao = this.duracaoPeriodoMin;

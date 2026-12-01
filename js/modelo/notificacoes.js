@@ -10,7 +10,7 @@ class Notificacao {
     this.lida = d.lida ?? false;
   }
 
-  // [US06 US08 US12 US13 US15 US16 US17]
+  // [US05 US06 US08 US11 US12 US13 US15 US16 US17 UC06 UC07 UC09 UC12 UC13 UC14 UC16 UC17 UC18]
   registrar() {
     Repositorio.cadastrar('notificacoes', this);
   }

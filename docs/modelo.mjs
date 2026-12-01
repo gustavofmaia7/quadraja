@@ -100,5 +100,5 @@ export const ASSOCIACOES = [
 export const DEPENDENCIAS = [
   ['AutenticacaoService', 'Usuario'], ['BuscaService', 'Quadra'], ['BuscaService', 'FiltroBusca'], ['Proprietario', 'FiltroReserva'], ['Proprietario', 'ResumoFinanceiro'],
   ['Jogador', 'ReservaService'], ['ReservaService', 'Reserva'], ['Pagamento', 'PagamentoGateway'], ['Reembolso', 'PagamentoGateway'], ['PagamentoGateway', 'DadosCartao'], ['PagamentoGateway', 'RespostaGateway'],
-  ['Partida', 'SorteioService'], ['SorteioService', 'Time'], ['NotificacaoService', 'Notificacao'], ['NotificacaoService', 'EmailSimulado'], ['Reserva', 'NotificacaoService'], ['Convite', 'NotificacaoService'],
+  ['Partida', 'SorteioService'], ['SorteioService', 'Time'], ['NotificacaoService', 'Notificacao'], ['NotificacaoService', 'EmailSimulado'], ['Reserva', 'NotificacaoService'], ['Convite', 'NotificacaoService'], ['Partida', 'NotificacaoService'],
 ];
